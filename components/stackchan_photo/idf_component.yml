@@ -1,0 +1,4 @@
+dependencies:
+  # GC0308 camera (the photo booth) and its JPEG encoder (img_converters).
+  # Its sensor drivers are trimmed to GC0308 in the tier's sdkconfig.defaults.cores3.
+  espressif/esp32-camera: "^2.1.0"
