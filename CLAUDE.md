@@ -162,6 +162,22 @@ lines from its README to `sdkconfig.defaults.cores3`; Server Bot excludes it
 is byte-for-byte reproducible (fonts from `fetch_fonts.sh`), so a new icon
 is: add its `kind` to `icon()` and `ICONS`, run both, check a contact sheet.
 
+## Themed app screens and the PC preview
+
+A theme is more than a header: each skin lays out the player, clock,
+camera, photos, tiles and list rows itself (`Skin::player()` etc.;
+Default's look is in `skin_common.cpp`, the others in `<theme>_apps.cpp`).
+Same features in every theme, different layouts, so **screens take their
+tap targets from the hits the skin fills in**, never from their own
+constants. A picture a screen draws (cover, photo, camera) goes through
+`skin().picture()` (Terminal re-inks it). The night clock is the base
+`Skin::clock()` (dark red) in every theme.
+
+`make -C tools/ui_preview shots` renders every theme x screen from the
+real skin code on the PC (contact sheets in `tools/ui_preview/build/out`).
+Look there first; flash only to check on the device. Add a shot to
+`preview.cpp` when a skin gains a screen.
+
 ## The robot app (`components/stackchan_app`)
 
 Each tier's `app_main` calls `stackchan::app::run(hooks)` (`tier.hpp`); the hooks and registries are
