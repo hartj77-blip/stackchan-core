@@ -1,0 +1,341 @@
+// SPDX-FileCopyrightText: 2026 Kenta IDA <fuga@fugafuga.org>
+// SPDX-License-Identifier: BSL-1.0
+
+#include <config_service/config_store.hpp>
+
+#include <cstdint>
+#include <cstring>
+#include <utility>
+
+#include <esp_log.h>
+#include <nvs.h>
+
+namespace stackchan::config::store {
+
+namespace {
+
+constexpr const char* kTag = "cfg-store";
+constexpr const char* kNs = "stackchan_cfg";
+constexpr const char* kKeySsid = "wifi_ssid";
+constexpr const char* kKeyPass = "wifi_pass";
+constexpr const char* kKeyOpenAiEnabled = "openai_en";
+constexpr const char* kKeyJttsConfig = "jtts_cfg";
+constexpr const char* kKeyGeminiApiKey = "gemini_key";
+constexpr const char* kKeySystemPrompt = "sys_prompt";
+constexpr const char* kKeyConvHeaders = "conv_hdrs";
+constexpr const char* kKeyFaceConfig = "face_cfg";
+constexpr const char* kKeyBatteryGauge = "bat_gauge";
+constexpr const char* kKeySpeakReplies = "speak";
+constexpr const char* kKeyWebSearch = "web_search";
+constexpr const char* kKeyAutoBacklight = "auto_bl";
+constexpr const char* kKeyMotionReactions = "motion_rx";
+constexpr const char* kKeyKnockSnooze = "knock_snz";
+constexpr const char* kKeyListenAlways = "listen_all";
+constexpr const char* kKeyMorningBrief = "brief";
+constexpr const char* kKeySunriseMinutes = "sunrise_min";
+constexpr const char* kKeyServoLimits = "srv_lim";
+constexpr const char* kKeyServoEnabled = "srv_en";
+constexpr const char* kKeyHeadMode = "head_mode";
+constexpr const char* kKeyHeadHomes = "head_homes";
+constexpr const char* kKeyDayBacklight = "day_bl";
+constexpr const char* kKeyNightClock = "night_clk";
+constexpr const char* kKeyNightBacklight = "night_bl";
+constexpr const char* kKeyScreenSleep = "scr_sleep";
+constexpr const char* kKeyClockAnalog = "clk_analog";
+constexpr const char* kKeyClock24h = "clk_24h";
+constexpr const char* kKeyUiTheme = "ui_theme";
+constexpr const char* kKeyVoiceVolume = "voice_vol";
+constexpr const char* kKeyMediaVolume = "media_vol";
+constexpr const char* kKeyLedPalette = "led_pal";
+constexpr const char* kKeyLedReact = "led_react";
+constexpr const char* kKeyLiveliness = "live";
+constexpr const char* kKeyMcpToken = "mcp_token";
+constexpr const char* kKeyLedMode = "led_mode";
+constexpr const char* kKeyLedColor = "led_color";
+constexpr const char* kKeyLedBright = "led_bright";
+constexpr const char* kKeyLedPeriod = "led_period";  // gradient revolution period, deciseconds
+constexpr const char* kKeyGeminiVoice = "gemini_voice";
+
+std::string nvs_read_str(nvs_handle_t h, const char* key)
+{
+    std::size_t len = 0;
+    esp_err_t err = nvs_get_str(h, key, nullptr, &len);
+    if (err == ESP_ERR_NVS_NOT_FOUND || len == 0) return {};
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "nvs_get_str(%s) size: %s", key, esp_err_to_name(err));
+        return {};
+    }
+    std::string val(len, '\0');
+    err = nvs_get_str(h, key, val.data(), &len);
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "nvs_get_str(%s) read: %s", key, esp_err_to_name(err));
+        return {};
+    }
+    // nvs_get_str includes the null terminator in len; remove it from the string.
+    if (!val.empty() && val.back() == '\0') val.pop_back();
+    return val;
+}
+
+} // namespace
+
+DeviceConfig load()
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(kNs, NVS_READONLY, &h);
+    if (err == ESP_ERR_NVS_NOT_FOUND) return {};
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "nvs_open(RO): %s", esp_err_to_name(err));
+        return {};
+    }
+    DeviceConfig cfg;
+    cfg.wifi_ssid = nvs_read_str(h, kKeySsid);
+    cfg.wifi_password = nvs_read_str(h, kKeyPass);
+    cfg.gemini_api_key = nvs_read_str(h, kKeyGeminiApiKey);
+    cfg.jtts_config_json = nvs_read_str(h, kKeyJttsConfig);
+    cfg.system_prompt = nvs_read_str(h, kKeySystemPrompt);
+    cfg.conv_extra_headers = nvs_read_str(h, kKeyConvHeaders);
+    cfg.face_config_json = nvs_read_str(h, kKeyFaceConfig);
+    cfg.servo_limits_json = nvs_read_str(h, kKeyServoLimits);
+    cfg.head_homes = nvs_read_str(h, kKeyHeadHomes);
+    cfg.mcp_api_token = nvs_read_str(h, kKeyMcpToken);
+    cfg.gemini_voice = nvs_read_str(h, kKeyGeminiVoice);
+    // Default to enabled when the key is missing (pre-flag NVS contents).
+    std::uint8_t enabled = 1;
+    esp_err_t en_err = nvs_get_u8(h, kKeyOpenAiEnabled, &enabled);
+    if (en_err == ESP_OK) {
+        cfg.openai_enabled = (enabled != 0);
+    } else if (en_err != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(kTag, "nvs_get_u8(%s): %s", kKeyOpenAiEnabled, esp_err_to_name(en_err));
+    }
+    std::uint8_t bat_gauge = 1;
+    esp_err_t bg_err = nvs_get_u8(h, kKeyBatteryGauge, &bat_gauge);
+    if (bg_err == ESP_OK) {
+        cfg.battery_gauge_enabled = (bat_gauge != 0);
+    } else if (bg_err != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(kTag, "nvs_get_u8(%s): %s", kKeyBatteryGauge, esp_err_to_name(bg_err));
+    }
+    std::uint8_t speak = 1;
+    if (nvs_get_u8(h, kKeySpeakReplies, &speak) == ESP_OK) {
+        cfg.speak_replies = (speak != 0);
+    }
+    std::uint8_t web = 1;
+    if (nvs_get_u8(h, kKeyWebSearch, &web) == ESP_OK) {
+        cfg.web_search = (web != 0);
+    }
+    const auto get_flag = [h](const char* key, bool& out) {
+        std::uint8_t v = 0;
+        if (nvs_get_u8(h, key, &v) == ESP_OK) out = (v != 0);
+    };
+    get_flag(kKeyAutoBacklight, cfg.auto_brightness);
+    get_flag(kKeyMotionReactions, cfg.motion_reactions);
+    get_flag(kKeyKnockSnooze, cfg.knock_snooze);
+    get_flag(kKeyListenAlways, cfg.listen_always);
+    get_flag(kKeyMorningBrief, cfg.morning_brief);
+    std::uint8_t sunrise = 10;
+    if (nvs_get_u8(h, kKeySunriseMinutes, &sunrise) == ESP_OK) cfg.sunrise_minutes = sunrise;
+    std::uint8_t srv_en = 1;
+    esp_err_t srv_en_err = nvs_get_u8(h, kKeyServoEnabled, &srv_en);
+    if (srv_en_err == ESP_OK) {
+        cfg.servo_enabled = (srv_en != 0);
+    } else if (srv_en_err != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(kTag, "nvs_get_u8(%s): %s", kKeyServoEnabled, esp_err_to_name(srv_en_err));
+    }
+    std::uint8_t head_mode = 1;
+    if (nvs_get_u8(h, kKeyHeadMode, &head_mode) == ESP_OK && head_mode <= 2) cfg.head_mode = head_mode;
+    // The master switch wins: an older page may have turned the servos off.
+    if (!cfg.servo_enabled) cfg.head_mode = 0;
+    else if (cfg.head_mode == 0) cfg.head_mode = 1;
+    std::uint8_t u8 = 0;
+    if (nvs_get_u8(h, kKeyDayBacklight, &u8) == ESP_OK) cfg.day_backlight = u8;
+    if (nvs_get_u8(h, kKeyNightClock, &u8) == ESP_OK) cfg.night_clock = (u8 != 0);
+    if (nvs_get_u8(h, kKeyNightBacklight, &u8) == ESP_OK && u8 != 0) cfg.night_backlight = u8;
+    if (nvs_get_u8(h, kKeyScreenSleep, &u8) == ESP_OK) cfg.screen_sleep_min = u8;
+    if (nvs_get_u8(h, kKeyClockAnalog, &u8) == ESP_OK) cfg.clock_analog = (u8 != 0);
+    if (nvs_get_u8(h, kKeyClock24h, &u8) == ESP_OK) cfg.clock_24h = (u8 != 0);
+    if (nvs_get_u8(h, kKeyUiTheme, &u8) == ESP_OK) cfg.ui_theme = u8;
+    if (nvs_get_u8(h, kKeyVoiceVolume, &u8) == ESP_OK) cfg.voice_volume = u8;
+    if (nvs_get_u8(h, kKeyMediaVolume, &u8) == ESP_OK) cfg.media_volume = u8;
+    if (nvs_get_u8(h, kKeyLedPalette, &u8) == ESP_OK) cfg.led_palette = u8;
+    if (nvs_get_u8(h, kKeyLedReact, &u8) == ESP_OK) cfg.led_react = (u8 != 0);
+    if (nvs_get_u8(h, kKeyLiveliness, &u8) == ESP_OK) cfg.liveliness = u8;
+    // LED defaults — keep the struct-initialised fallbacks if NVS doesn't
+    // have them yet so pre-LED installs come up in gradient/~10% rather than
+    // black.
+    std::uint8_t led_mode = cfg.led_mode;
+    if (nvs_get_u8(h, kKeyLedMode, &led_mode) == ESP_OK) cfg.led_mode = led_mode;
+    std::uint32_t led_color = cfg.led_color;
+    if (nvs_get_u32(h, kKeyLedColor, &led_color) == ESP_OK) cfg.led_color = led_color;
+    std::uint8_t led_bright = cfg.led_brightness;
+    if (nvs_get_u8(h, kKeyLedBright, &led_bright) == ESP_OK) cfg.led_brightness = led_bright;
+    std::uint8_t led_period = cfg.led_gradient_period_ds;
+    if (nvs_get_u8(h, kKeyLedPeriod, &led_period) == ESP_OK) cfg.led_gradient_period_ds = led_period;
+    nvs_close(h);
+    return cfg;
+}
+
+tl::expected<void, Error> save(const DeviceConfig& cfg)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(kNs, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_open(RW): %s", esp_err_to_name(err));
+        return tl::unexpected(Error::NvsInit);
+    }
+
+    const std::pair<const char*, const std::string&> entries[] = {
+        {kKeySsid, cfg.wifi_ssid},
+        {kKeyPass, cfg.wifi_password},
+        {kKeyGeminiApiKey, cfg.gemini_api_key},
+        {kKeyJttsConfig, cfg.jtts_config_json},
+        {kKeySystemPrompt, cfg.system_prompt},
+        {kKeyConvHeaders, cfg.conv_extra_headers},
+        {kKeyFaceConfig, cfg.face_config_json},
+        {kKeyServoLimits, cfg.servo_limits_json},
+        {kKeyHeadHomes, cfg.head_homes},
+        {kKeyMcpToken, cfg.mcp_api_token},
+        {kKeyGeminiVoice, cfg.gemini_voice},
+    };
+    for (const auto& [key, value] : entries) {
+        err = nvs_set_str(h, key, value.c_str());
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "nvs_set_str(%s): %s", key, esp_err_to_name(err));
+            nvs_close(h);
+            return tl::unexpected(Error::NvsWrite);
+        }
+    }
+
+    err = nvs_set_u8(h, kKeyOpenAiEnabled, cfg.openai_enabled ? 1 : 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyOpenAiEnabled, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+
+    err = nvs_set_u8(h, kKeyBatteryGauge, cfg.battery_gauge_enabled ? 1 : 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyBatteryGauge, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+
+    err = nvs_set_u8(h, kKeySpeakReplies, cfg.speak_replies ? 1 : 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeySpeakReplies, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+
+    err = nvs_set_u8(h, kKeyWebSearch, cfg.web_search ? 1 : 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyWebSearch, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+
+    const std::pair<const char*, std::uint8_t> flags[] = {
+        {kKeyAutoBacklight, cfg.auto_brightness ? std::uint8_t{1} : std::uint8_t{0}},
+        {kKeyMotionReactions, cfg.motion_reactions ? std::uint8_t{1} : std::uint8_t{0}},
+        {kKeyKnockSnooze, cfg.knock_snooze ? std::uint8_t{1} : std::uint8_t{0}},
+        {kKeyListenAlways, cfg.listen_always ? std::uint8_t{1} : std::uint8_t{0}},
+        {kKeyMorningBrief, cfg.morning_brief ? std::uint8_t{1} : std::uint8_t{0}},
+        {kKeySunriseMinutes, cfg.sunrise_minutes},
+    };
+    for (const auto& [key, v] : flags) {
+        err = nvs_set_u8(h, key, v);
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "nvs_set_u8(%s): %s", key, esp_err_to_name(err));
+            nvs_close(h);
+            return tl::unexpected(Error::NvsWrite);
+        }
+    }
+
+    err = nvs_set_u8(h, kKeyServoEnabled, cfg.servo_enabled ? 1 : 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyServoEnabled, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+
+    for (const auto& [key, val] : {std::pair<const char*, std::uint8_t>{kKeyHeadMode, cfg.head_mode},
+                                   {kKeyDayBacklight, cfg.day_backlight},
+                                   {kKeyNightClock, static_cast<std::uint8_t>(cfg.night_clock ? 1 : 0)},
+                                   {kKeyNightBacklight, cfg.night_backlight},
+                                   {kKeyScreenSleep, cfg.screen_sleep_min},
+                                   {kKeyClockAnalog, static_cast<std::uint8_t>(cfg.clock_analog ? 1 : 0)},
+                                   {kKeyClock24h, static_cast<std::uint8_t>(cfg.clock_24h ? 1 : 0)},
+                                   {kKeyUiTheme, cfg.ui_theme},
+                                   {kKeyVoiceVolume, cfg.voice_volume},
+                                   {kKeyMediaVolume, cfg.media_volume},
+                                   {kKeyLedPalette, cfg.led_palette},
+                                   {kKeyLedReact, static_cast<std::uint8_t>(cfg.led_react ? 1 : 0)},
+                                   {kKeyLiveliness, cfg.liveliness}}) {
+        err = nvs_set_u8(h, key, val);
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "nvs_set_u8(%s): %s", key, esp_err_to_name(err));
+            nvs_close(h);
+            return tl::unexpected(Error::NvsWrite);
+        }
+    }
+
+    // LED live state. Written by the HTTP / BLE patch sink — not part of the
+    // staging-buffer "Apply" flow. Each individual write goes straight to
+    // NVS so the user's UI-driven changes survive reboot without an explicit
+    // save step.
+    err = nvs_set_u8(h, kKeyLedMode, cfg.led_mode);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyLedMode, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+    err = nvs_set_u32(h, kKeyLedColor, cfg.led_color);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u32(%s): %s", kKeyLedColor, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+    err = nvs_set_u8(h, kKeyLedBright, cfg.led_brightness);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyLedBright, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+    err = nvs_set_u8(h, kKeyLedPeriod, cfg.led_gradient_period_ds);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_set_u8(%s): %s", kKeyLedPeriod, esp_err_to_name(err));
+        nvs_close(h);
+        return tl::unexpected(Error::NvsWrite);
+    }
+
+    err = nvs_commit(h);
+    nvs_close(h);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_commit: %s", esp_err_to_name(err));
+        return tl::unexpected(Error::NvsWrite);
+    }
+    return {};
+}
+
+tl::expected<void, Error> save_led_state(std::uint8_t mode, std::uint32_t color,
+                                         std::uint8_t brightness,
+                                         std::uint8_t gradient_period_ds)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(kNs, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "nvs_open(%s): %s", kNs, esp_err_to_name(err));
+        return tl::unexpected(Error::NvsWrite);
+    }
+    err = nvs_set_u8(h, kKeyLedMode, mode);
+    if (err == ESP_OK) err = nvs_set_u32(h, kKeyLedColor, color);
+    if (err == ESP_OK) err = nvs_set_u8(h, kKeyLedBright, brightness);
+    if (err == ESP_OK) err = nvs_set_u8(h, kKeyLedPeriod, gradient_period_ds);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "save_led_state: %s", esp_err_to_name(err));
+        return tl::unexpected(Error::NvsWrite);
+    }
+    return {};
+}
+
+} // namespace stackchan::config::store

@@ -1,0 +1,273 @@
+// SPDX-FileCopyrightText: 2026 Kenta IDA <fuga@fugafuga.org>
+// SPDX-License-Identifier: BSL-1.0
+
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <tl/expected.hpp>
+
+namespace stackchan::config {
+
+struct DeviceConfig {
+    std::string wifi_ssid;
+    std::string wifi_password;
+    std::string gemini_api_key;
+    // Master switch for the conversation (Gemini Live) task. Independent of the
+    // API key so the key can stay persisted while the feature is turned off
+    // (lets the user take Stack-chan offline without losing setup). Named
+    // "openai_enabled" for NVS/BLE backwards-compat with pre-Gemini installs.
+    // Defaults to true for NVS contents that pre-date this flag.
+    bool openai_enabled = true;
+    // Master switch for the Wi-Fi RTP live-audio receiver (main/wifi_audio.cpp).
+    // When off, the UDP/RTP listener is not started at boot. Defaults to true
+    // for backwards compatibility with NVS contents that pre-date this flag.
+    // Independent of openai_enabled, though the receiver also self-disables
+    // while conversation mode is on (they contend for the I2S bus + CPU).
+    // JSON document carrying the user-tunable jtts babble parameters and
+    // phrase list. The producer (BLE client) writes the raw JSON; the
+    // consumer (main/speech.cpp) parses on startup. Empty → compile-time
+    // defaults. Capped at ~768 bytes plain text on the wire.
+    std::string jtts_config_json;
+    // Conversation system prompt / persona for the Gemini Live backend. Empty →
+    // the firmware's built-in default instructions. Settable over Wi-Fi.
+    std::string system_prompt;
+    // Extra HTTP headers attached to the conversation API's WebSocket upgrade
+    // (Gemini Live), e.g. a Cloudflare Access service token in front of a
+    // proxied endpoint. Newline-separated "Name: value" lines. Settable over Wi-Fi.
+    std::string conv_extra_headers;
+    // Compact JSON describing the avatar face tuning (eye/eyebrow/mouth geometry
+    // + face/background colours), as written by the settings UI's avatar editor.
+    // Empty → built-in default face. Applied live over BLE and restored at boot.
+    // See main/face_config.hpp for the schema.
+    std::string face_config_json;
+    // Show the battery gauge in the top-left of the avatar screen. Defaults to
+    // true for backwards compatibility with NVS contents that pre-date the flag.
+    // Takes effect after the Apply reboot.
+    bool battery_gauge_enabled = true;
+    // Speak the assistant's replies out loud. Off: replies show as text in the
+    // balloon only (the AI still listens and runs tools). Live, no reboot.
+    bool speak_replies = true;
+    // Let Gemini ground answers in Google Search (live news, scores, facts).
+    // Takes effect on the next session connect.
+    bool web_search = true;
+    // Stream the mic to Gemini all the time. Off (the default): the session
+    // stays up but only hears you for a few seconds after a pat on the head.
+    bool listen_always = false;
+    // Senses (main/senses.hpp): backlight follows room light; faces when
+    // picked up / shaken / tipped over; a double knock snoozes the alarm.
+    bool auto_brightness = false;
+    bool motion_reactions = true;
+    bool knock_snooze = true;
+    // A short spoken/text brief (weather + today's calendar) when an alarm is
+    // stopped in the morning.
+    bool morning_brief = true;
+    // Minutes the Hue lights fade up before a sunrise alarm (10 / 20 / 30).
+    std::uint8_t sunrise_minutes = 10;
+    // Master servo enable. When false, the servo VM rail stays off at boot AND
+    // the servo task is never spawned (i.e. the head stays completely silent
+    // and limp). Distinct from SharedState::servo_enabled which is the runtime
+    // torque toggle (the on-device 操作 page). Defaults to true. Takes effect
+    // after the Apply reboot.
+    bool servo_enabled = true;
+    // Head movement mode (main/head.hpp): 0 = off, 1 = random idle moves,
+    // 2 = locked where the user put it. Live. servo_enabled stays the master
+    // for older settings pages: false always loads as 0 (off).
+    std::uint8_t head_mode = 1;
+    // Daytime screen backlight 0..255; 0 = never set (keep the display's
+    // default). Live.
+    std::uint8_t day_backlight = 0;
+    // Show the dim night clock after 5 idle minutes between 22:00 and 07:00.
+    bool night_clock = true;
+    // Screen sleep: backlight off after this many idle minutes, 0 = never. Live.
+    std::uint8_t screen_sleep_min = 0;
+    // The clock (Clock > settings): its backlight at night 1..255, analog
+    // dial instead of digits, and 24-hour times everywhere. Live.
+    std::uint8_t night_backlight = 10;
+    bool clock_analog = false;
+    bool clock_24h = false;
+    // UI theme (Settings > Display > Theme): 0 Default, 1 Aqua, 2 Luna,
+    // 3 Terminal. Shared by every Stack-chan firmware that has themes. Live.
+    std::uint8_t ui_theme = 0;
+    // Speaker levels 0..255: the assistant's replies and media playback
+    // (the player's last volume, remembered). Live.
+    std::uint8_t voice_volume = 128;
+    std::uint8_t media_volume = 160;
+    // Bearer token for the /mcp/* (Claude Code Channel) HTTP API. Empty →
+    // the entire namespace responds 404 (API disabled). Settable from BLE
+    // / Wi-Fi (write-only). Takes effect after the Apply reboot. When
+    // empty, the firmware falls back to CONFIG_MCP_API_TOKEN at boot so
+    // pre-NVS installs keep working until rotated.
+    std::string mcp_api_token;
+    // Compact JSON describing per-servo zero position (raw SCS step) and motion
+    // range (degrees relative to zero). Empty → built-in M5-base defaults. The
+    // Takao base mounts the head differently so these are configurable + saved.
+    // Takes effect after the Apply reboot. See main/servo_limits.hpp for the schema.
+    std::string servo_limits_json;
+    // The head's saved home points (main/head.hpp): "r:yaw,pitch;w:yaw,pitch",
+    // either part missing when unset. Live, set from the Head app.
+    std::string head_homes;
+    // Gemini Live voice name ("Aoede", "Puck", "Charon", etc.). Empty → Kconfig
+    // default (CONFIG_STACKCHAN_GEMINI_VOICE). Takes effect after Apply reboot.
+    std::string gemini_voice;
+    // Nekomimi NeoPixel live state — applied to SharedState at boot and
+    // refreshed on every BLE chr 0x20 / HTTP POST write. Defaults mirror
+    // SharedState's fallbacks (gradient mode, ~10% brightness).
+    std::uint8_t led_mode = 10;         // main/led_modes.hpp; 10 = Alive (breathes with its inner life)
+    std::uint32_t led_color = 0x00404040u;
+    std::uint8_t led_brightness = 26;
+    std::uint8_t led_gradient_period_ds = 60;  // 6.0 s default (legacy hardcode)
+    std::uint8_t led_palette = 0;              // main/led_modes.hpp Palette
+    bool led_react = true;                     // unused since the "Alive" effect (kept for NVS compat)
+    std::uint8_t liveliness = 1;               // life.hpp: 0 calm, 1 normal, 2 expressive
+};
+
+enum class Error {
+    NvsInit,
+    NvsWrite,
+    NimbleInit,
+    GapAdvStart,
+    GattRegister,
+    // Application-layer crypto session (X25519 + AES-256-GCM).
+    CryptoNotReady, // operation attempted before key exchange completed
+    CryptoBadKey,   // peer pubkey rejected / ECDH failed
+    CryptoAuth,     // AES-GCM authentication tag mismatch
+    CryptoRng,      // ctr_drbg seeding / random failure
+};
+
+// Read device config from NVS namespace "stackchan_cfg". Missing keys → empty string.
+DeviceConfig load();
+
+// Remember the active config for the GATT server. Bluetooth itself is
+// on-demand (it costs ~68 KB of internal RAM): see ble_start / ble_stop.
+tl::expected<void, Error> start(const DeviceConfig& current);
+
+// Bring up NimBLE host + controller + GATT server + advertising. No-op if
+// already on. Call from a task with an internal-RAM stack (not a PSRAM one).
+tl::expected<void, Error> ble_start();
+
+// Tear Bluetooth fully down (host task, controller) and give the RAM back.
+// No-op if off. Same task rule as ble_start.
+void ble_stop();
+
+// True between ble_start and ble_stop.
+bool ble_enabled();
+
+// Update Wi-Fi connectivity status; sends Status NOTIFY if a client is subscribed.
+// Thread-safe — may be called from any task.
+void notify_wifi_connected(bool connected);
+
+// Update the cached battery snapshot served by the Battery READ characteristic.
+// millivolts / percent < 0 mean "unknown" (no INA226 / not yet read). Thread-safe.
+void notify_battery(int millivolts, int milliamps, int percent);
+
+// Tell the settings service which hardware variant we booted on. The byte
+// value mirrors board::BoardKind (0=M5Base, 1=TakaoBase, 2=AtomNyan) and is
+// surfaced via the BoardKind READ characteristic so the web UI can hide
+// sections that don't apply (e.g. servo configuration on Atom-nyan). Set
+// once at boot before BLE comes online.
+void set_board_kind(std::uint8_t kind);
+
+// True while a BLE central is connected. Thread-safe; for status display.
+bool ble_connected();
+
+// Audio playback sink. The BLE settings service streams PCM16 LE mono
+// chunks to whichever sink is registered here (set up at boot from
+// main/audio_stream_sink.cpp). Callbacks run on the NimBLE host task,
+// so the sink should hand off to a worker thread rather than blocking
+// inline.
+struct AudioStreamSink {
+    void (*on_begin)(std::uint32_t sample_rate, std::uint8_t channels);
+    // Returns true if the chunk was accepted (buffered whole), false if the
+    // sink's buffer was full and the chunk was dropped. AudioData uses
+    // write-WITHOUT-response, so this return value can't propagate back to
+    // the sender — it's a device-side diagnostic only. Real flow control is
+    // credit-based (see credit() below): the sender polls the sink's free
+    // space and never has more bytes outstanding than it last saw free, so
+    // on_data should never actually have to drop. The sink must accept a
+    // chunk whole or not at all (a partial accept would split an ADTS frame
+    // and desync the decoder).
+    bool (*on_data)(const std::uint8_t* pcm16le, std::size_t bytes);
+    void (*on_end)();
+    // on_abort is invoked from two distinct paths: explicit op:'abort'
+    // from the browser (user_initiated == true) and BLE disconnect
+    // teardown (user_initiated == false). The sink can use this flag to
+    // decide whether to discard partially-received data or fall through
+    // to playback (graceful-degraded recovery from a dropped link).
+    void (*on_abort)(bool user_initiated);
+    // Bytes the sink can accept right now without dropping. Exposed via a
+    // READ characteristic (AudioCredit) for credit-based flow control over
+    // the no-response AudioData writes: the sender reads this, sends up to
+    // that many bytes, then reads again. Because the sink has a single
+    // producer (the BLE host) and only ever drains between reads, free space
+    // measured at a read is a safe lower bound for the writes that follow —
+    // the sender never overflows it. Returns 0 when no session is active.
+    std::uint32_t (*credit)();
+};
+
+// Register the audio sink. nullptr unregisters. Last writer wins; not
+// thread-safe to call concurrently with the GATT host task.
+void set_audio_stream_sink(const AudioStreamSink* sink);
+
+// Live avatar face-tuning callback. Invoked from the GATT host task on every
+// FaceConfig WRITE with the raw (decrypted) JSON, so the application can apply
+// it without waiting for Apply/reboot. The callback must be cheap and must NOT
+// parse on the host task (its stack is small) — hand the string to a worker /
+// shared state and parse there. nullptr unregisters.
+using FaceConfigSink = void (*)(std::string_view json);
+void set_face_config_sink(FaceConfigSink sink);
+
+// Servo range-setting mode: writing 1 puts the servo task into "torque off +
+// poll present-position" mode so the user can move the head by hand and the
+// settings UI can capture per-axis zero / min / max. Writing 0 returns to
+// normal control. Ephemeral — not persisted to NVS. nullptr unregisters.
+using ServoRangeModeSink = void (*)(bool on);
+void set_servo_range_mode_sink(ServoRangeModeSink sink);
+
+// Current SCS present-position (raw step, 0..1023) of each axis. -1 = unknown
+// (servo absent / not yet read since entering range mode). Polled by the
+// settings UI to display live values while the user moves the head by hand.
+struct ServoPositionsView {
+    std::int16_t yaw_raw;
+    std::int16_t pitch_raw;
+};
+using ServoPositionsGetter = ServoPositionsView (*)();
+void set_servo_positions_getter(ServoPositionsGetter getter);
+
+// Audio pipeline metrics — returns the latest per-turn snapshot rendered as
+// JSON for both BLE (chr 0x1f) and HTTP (/api/metrics/audio). The getter
+// should not block; it's invoked from the GATT host task on read. Returning
+// "{}" when no turn has completed yet is fine. nullptr unregisters.
+using AudioMetricsJsonGetter = std::string (*)();
+void set_audio_metrics_getter(AudioMetricsJsonGetter getter);
+
+// NeoPixel live state — `mode` matches main/led_task's kModeOff/Solid/Breath/
+// Gradient (0..3); `color` is the 24-bit RGB used by Solid/Breath (Gradient
+// ignores it); `brightness` is the 0..255 master gain. Wired through BLE
+// chr 0x20 + HTTP /api/led-state. Both read (current values) and write
+// (apply new values) are mediated through the sink/getter — main owns the
+// SharedState atomics and just exposes a thin closure.
+struct LedState {
+    std::uint8_t mode;        // 0=off, 1=solid, 2=breath, 3=gradient
+    std::uint8_t r, g, b;     // RGB components (ignored when mode=gradient)
+    std::uint8_t brightness;  // 0..255 master gain
+    // Gradient revolution period in tenths of a second (1..255 → 0.1..25.5 s).
+    // Only meaningful in mode=gradient.
+    std::uint8_t gradient_period_ds;
+};
+// nullopt fields = "leave as-is". Apply order matters at the wire level so
+// the caller can update brightness alone without disturbing the mode/colour.
+struct LedStatePatch {
+    std::optional<std::uint8_t> mode;
+    std::optional<std::uint8_t> r, g, b;
+    std::optional<std::uint8_t> brightness;
+    std::optional<std::uint8_t> gradient_period_ds;
+};
+using LedStateGetter = LedState (*)();
+using LedStateSink = void (*)(const LedStatePatch& patch);
+void set_led_state_getter(LedStateGetter getter);
+void set_led_state_sink(LedStateSink sink);
+
+} // namespace stackchan::config

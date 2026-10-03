@@ -1,0 +1,279 @@
+// SPDX-FileCopyrightText: 2026 JJ Hartnett <jj.hartnett777@gmail.com>
+// SPDX-License-Identifier: BSL-1.0
+
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "avatar/canvas.hpp"
+
+// UI themes: one look for every screen, picked in Settings.
+//
+//   Default   the robot's own dark look
+//   Aqua      Mac OS X 10.0-10.4: gel controls, traffic lights, pinstripes,
+//             Activity Monitor; Graphite at night and in quiet hours
+//   Luna      Windows XP: blue title bars, task-pane panels, Task Manager,
+//             a start menu and taskbar
+//   Terminal  btop on a phosphor CRT
+//
+// A theme is a Skin. Screens keep their data and touch handling and hand the
+// skin plain view data (below); the skin owns every pixel. Small widgets
+// (header, buttons, toggles, sliders, rows) go through the skin too, so a
+// screen that only uses those changes with the theme for free.
+//
+// Everything is drawn from scratch: original art (tools/theme_art), open
+// fonts. No Apple or Microsoft logos, icons, wallpapers or fonts.
+//
+// This component depends only on the avatar canvas and M5GFX, so the other
+// Stack-chans can take it as is.
+namespace stackchan::ui {
+
+using Canvas = avatar::RichCanvas;
+
+enum class ThemeId : std::uint8_t { Default = 0, Aqua = 1, Luna = 2, Terminal = 3 };
+constexpr int kThemeCount = 4;
+const char* theme_name(ThemeId id);
+
+enum class Level : std::uint8_t { Ok, Warn, Crit, Unknown, Section };
+Level level_of(const std::string& s); // "ok" | "warn" | "crit" | "section" | other
+
+// 4 bytes on purpose: a 3-byte struct constant can land in a literal pool in
+// flash code and be read with a 16-bit load, which the ESP32-S3 instruction
+// bus refuses (LoadStoreError panic). With the pad it is one 32-bit literal.
+struct Rgb {
+    std::uint8_t r = 0, g = 0, b = 0;
+    std::uint8_t pad = 0;
+};
+Rgb mix(Rgb a, Rgb b, float t);
+std::uint16_t c565(Canvas& cv, Rgb c, float k = 1.0f);
+
+struct Rect {
+    int x = 0, y = 0, w = 0, h = 0;
+    bool hit(int px, int py, int pad = 0) const
+    {
+        return px >= x - pad && px < x + w + pad && py >= y - pad && py < y + h + pad;
+    }
+};
+
+// ---- view data: screens fill these, skins draw them ------------------------
+
+struct Series {
+    std::vector<float> v; // NaN = no data
+    float lo = 0, hi = 1;
+};
+
+struct TileView {
+    std::string key, label, value, unit, sub;
+    Level level = Level::Unknown;
+    Series spark;
+    float bar = -1; // 0..1: a fill bar instead of the sparkline
+};
+
+struct NamedLevel {
+    std::string label;
+    Level level = Level::Unknown;
+};
+
+struct OverviewView {
+    bool have = false;   // false: show `waiting` instead
+    bool failed = false; // the last fetch didn't get through (numbers are old)
+    const char* waiting = "";
+    Level level = Level::Unknown;
+    std::vector<TileView> tiles;      // cpu, temp, mem, net, disk, media
+    std::vector<std::string> problems;
+    std::vector<NamedLevel> services; // for the media tile
+};
+struct OverviewHits {
+    Rect tiles[6];
+    Rect problems;
+    Rect action; // the header's health button (opens Glance)
+};
+
+struct LineView {
+    std::string name;
+    std::vector<float> v;
+};
+struct GraphView {
+    std::string label, unit;
+    float lo = 0, hi = 1;
+    std::vector<LineView> lines;
+};
+struct RowView {
+    std::string label, value;
+    Level level = Level::Unknown;
+    float bar = -1;
+    std::string key; // the desk's finding key: tapping the row opens it
+};
+struct PageView {
+    bool have = false, failed = false;
+    const char* waiting = "";
+    std::string key, title, range;
+    std::vector<GraphView> graphs;
+    std::vector<RowView> rows;
+};
+
+// Where page() drew each row, so a screen can tell which one was tapped.
+struct PageHits {
+    static constexpr std::size_t kMax = 16;
+    Rect rows[kMax]; // rows[i] is PageView::rows[i]; w == 0 if not drawn
+    void set(std::size_t i, Rect r)
+    {
+        if (i < kMax) rows[i] = r;
+    }
+};
+
+struct AppView {
+    const char* label = "";
+    const char* subtitle = "";
+    std::string status; // live line, or empty
+    std::uint16_t color = 0; // RGB565 accent (Default)
+    const char* icon = "";   // "server", "glance", "head", "leds", "settings"
+};
+struct LauncherHits {
+    // Shortcuts besides the apps (desktop icons, start-menu places), by id:
+    // "dash", "glance", "problems", "settings", "quick".
+    Rect places[4];
+    const char* place_ids[4] = {};
+    int place_count = 0;
+    Rect apps[16];
+    int count = 0;    // apps drawn on this page
+    int first = 0;    // index of apps[0]
+    int per_page = 0; // how many fit on a page in this skin
+    Rect close;    // back to the face
+};
+
+struct HudView {
+    std::uint32_t now_ms = 0;
+    // Assistant status chip; label nullptr = none.
+    const char* status = nullptr;
+    Rgb status_rgb;
+    bool status_pulse = false;
+    // Wall clock ("" before SNTP) and battery (-1 unknown / hidden).
+    char clock[8] = "";
+    int battery = -1;
+    // Admin window (seconds left, 0 = off) and who.
+    int admin_left = 0;
+    std::string admin_name;
+    bool boot_hint = false; // first seconds after boot
+    bool balloon = false;   // the speech balloon owns the bottom
+    // Server stats for the strip.
+    bool stats = false;
+    bool desk_ok = false;
+    Level level = Level::Unknown;
+    int cpu = -1, temp = -1, disk = -1;
+    bool listening = false; // the listen window is open
+};
+
+// Where the HUD drew things a finger can use (w = 0: not shown).
+struct HudHits {
+    Rect strip; // the server stats: opens the dashboards
+    Rect start; // opens the launcher (Luna's start button)
+    Rect tray;  // opens quick settings (Luna's tray clock)
+    Rect admin; // the admin countdown: a tap ends admin rights now
+};
+
+struct HeaderSpec {
+    const char* title = "";
+    bool back = false;
+    bool close = true;
+    const char* action = nullptr;
+    Level action_level = Level::Unknown; // Unknown = a plain button
+};
+
+enum class Font : std::uint8_t { Title, Body, Small, Bold, Number };
+enum class Ink : std::uint8_t {
+    Bg, Surface, Surface2, Border, Text, Dim, Accent, OnAccent, Ok, Warn, Crit, Unknown, Line0, Line1, Line2, Line3
+};
+
+// ---- the skin ----------------------------------------------------------------
+
+class Skin {
+public:
+    virtual ~Skin() = default;
+    virtual ThemeId id() const = 0;
+
+    // Geometry: the header bar, where content starts, the header hit areas
+    // (always at least 44 px for a finger, whatever the drawn size).
+    virtual int bar_h() const = 0;
+    virtual int content_y() const { return bar_h() + 4; }
+    virtual Rect close_hit() const;
+    virtual Rect back_hit() const;
+    virtual Rect action_hit() const;
+    // A title-bar target that opens the launcher from any screen (Luna's
+    // start button); w = 0: none.
+    virtual Rect menu_hit() const { return {}; }
+
+    virtual Rgb ink(Ink i) const = 0;
+    virtual const lgfx::IFont* font(Font f) const = 0;
+    // The fonts carry the degree sign and arrows (else text() draws them).
+    virtual bool has_symbols() const { return true; }
+    virtual Rgb face_fg() const { return {255, 255, 255}; }
+    virtual Rgb face_bg() const { return {0, 0, 0}; }
+    // The HUD draws the battery itself (else the render task's gauge does).
+    virtual bool draws_battery() const { return false; }
+
+    // ---- widgets ----
+    virtual void background(Canvas& cv) const = 0;
+    virtual void header(Canvas& cv, const HeaderSpec& h) const = 0;
+    virtual void button(Canvas& cv, int x, int y, int w, int h, const char* label, bool primary) const = 0;
+    virtual void toggle(Canvas& cv, int x, int y, bool on) const = 0; // fits 56 x 30
+    virtual void slider(Canvas& cv, int x, int y, int w, int h, float frac, const char* label) const = 0;
+    virtual void segmented(Canvas& cv, int x, int y, int w, int h, const char* const* labels, int n,
+                           int selected) const = 0;
+    virtual void row(Canvas& cv, int x, int y, int w, int h, int index) const = 0; // a list/settings row
+    virtual void card(Canvas& cv, int x, int y, int w, int h, Level level) const = 0;
+    virtual void status_dot(Canvas& cv, int cx, int cy, Level level) const = 0;
+    virtual void message(Canvas& cv, const char* text) const; // centred under the header
+
+    // ---- whole screens ----
+    virtual void overview(Canvas& cv, const OverviewView& v, const HeaderSpec& h, OverviewHits& hits) const = 0;
+    virtual void page(Canvas& cv, const PageView& v, const HeaderSpec& h, PageHits& hits) const = 0;
+    virtual void launcher(Canvas& cv, const std::vector<AppView>& apps, int page, LauncherHits& hits) const = 0;
+    // Drawn over the face each frame; says where its targets are.
+    virtual void hud(Canvas& cv, const HudView& v, HudHits& hits) const = 0;
+
+    // A pass over the finished frame (Terminal's CRT); screens call it last.
+    virtual void finish(Canvas& /*cv*/) const {}
+};
+
+// The current skin (any task; the switch is atomic).
+const Skin& skin();
+ThemeId theme();
+void set_theme(ThemeId id);
+// Aqua's Graphite (night / quiet hours). Other themes ignore it.
+void set_dark(bool dark);
+// Tests: hold dark on or off regardless of set_dark (-1 = stop holding).
+void force_dark(int dark);
+bool dark();
+// Bumps on every change, so screens and the face know to repaint.
+std::uint32_t version();
+
+// ---- helpers for skins and screens ---------------------------------------------
+
+// Text that may hold "°", "↑", "↓": drawn as shapes when the font lacks them.
+// Returns the width drawn. Datum: left, vertically centred on y.
+int text(Canvas& cv, const std::string& s, int x, int y, Rgb colour);
+int text_w(Canvas& cv, const std::string& s);
+std::string fit(Canvas& cv, std::string s, int w);
+
+// Art by name; false if it isn't there (the caller falls back to shapes).
+bool blit(Canvas& cv, const char* name, int x, int y);
+// A capsule stretched to w: "<name>_l", "_m", "_r".
+bool blit3(Canvas& cv, const char* name, int x, int y, int w);
+
+struct Stop {
+    float at;
+    Rgb c;
+};
+void vgrad(Canvas& cv, int x, int y, int w, int h, const Stop* stops, int n);
+void hgrad(Canvas& cv, int x, int y, int w, int h, const Stop* stops, int n);
+
+// A line through v inside the box (NaN breaks it), optionally filled under.
+void plot(Canvas& cv, const std::vector<float>& v, float lo, float hi, int x, int y, int w, int h, Rgb line,
+          Rgb fill, bool filled, int width = 2);
+float last_value(const std::vector<float>& v);
+std::string fmt_value(float v);
+
+} // namespace stackchan::ui

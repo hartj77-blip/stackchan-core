@@ -1,0 +1,5 @@
+dependencies:
+  # WS2812 / NeoPixel RMT driver: the CoreS3 status LED and the optional
+  # nekomimi (cat-ear) chain on GPIO9 — 9 LEDs per ear, 18 total. See
+  # components/board/nekomimi_led_strip for the host-side adapter.
+  espressif/led_strip: "^3.0"

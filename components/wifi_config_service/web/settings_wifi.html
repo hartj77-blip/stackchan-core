@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack-chan Settings (Wi-Fi)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #f5f5f5;
+    color: #222;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+  .card {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+    padding: 2rem;
+    width: 100%;
+    max-width: 480px;
+  }
+  h1 { font-size: 1.4rem; margin-bottom: 0.3rem; }
+  .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 1.5rem; }
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border-radius: 8px;
+    background: #f0f0f0;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+  }
+  .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #bbb;
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  .dot.http-connected { background: #4caf50; }
+  .dot.wifi-connected { background: #2196f3; }
+  .dot.http-error     { background: #e53935; }
+  .flags {
+    margin-left: auto;
+    display: flex;
+    gap: 0.3rem;
+  }
+  .flag {
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #e0e0e0;
+    color: #555;
+  }
+  .flag.set { background: #c8e6c9; color: #2e7d32; }
+  label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+    margin-top: 1rem;
+  }
+  input[type=text], input[type=password] {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s;
+    background: white;
+  }
+  input:focus { border-color: #2196f3; }
+  .hint { font-size: 0.78rem; color: #888; margin-top: 0.2rem; }
+  .toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    margin-top: 1rem;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-label input[type=checkbox] {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: #1976d2;
+    cursor: pointer;
+  }
+  .jtts-section {
+    margin-top: 1.25rem;
+    padding: 0.6rem 0.9rem;
+    background: #fafafa;
+    border: 1px solid #eee;
+    border-radius: 8px;
+  }
+  .jtts-section summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #444;
+    user-select: none;
+  }
+  .jtts-section[open] summary { margin-bottom: 0.5rem; }
+  .jtts-section select,
+  .jtts-section input[type=number],
+  .jtts-section textarea {
+    width: 100%;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    outline: none;
+    background: white;
+    transition: border-color 0.2s;
+  }
+  .jtts-section textarea {
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    resize: vertical;
+    line-height: 1.5;
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 1rem;
+    margin-top: 0.25rem;
+  }
+  .grid2 > div label { margin-top: 0.5rem; }
+  .ota-row {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    margin: 0.4rem 0 0.6rem;
+  }
+  .ota-row input[type=file] { flex: 1; font-size: 0.85rem; }
+  #btn-ota {
+    background: #d84315; color: white;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.9rem;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #btn-ota:disabled { opacity: 0.4; cursor: not-allowed; }
+  .ota-bar {
+    width: 100%;
+    height: 8px;
+    background: #e0e0e0;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 0.25rem;
+  }
+  .ota-bar-fill {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #ff9800, #d84315);
+    transition: width 0.1s linear;
+  }
+  .ota-stats {
+    font-size: 0.78rem;
+    color: #666;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    margin-top: 0.3rem;
+  }
+  .led-mode-btns {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+  }
+  .led-mode-btns button {
+    flex: 1 1 auto;
+    padding: 0.45rem 0.5rem;
+    font-size: 0.85rem;
+    border: 2px solid #ccc;
+    border-radius: 6px;
+    background: #f0f0f0;
+    color: #333;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .led-mode-btns button.active {
+    border-color: #1976d2;
+    background: #e3f2fd;
+    color: #0d47a1;
+    font-weight: 700;
+  }
+  .jtts-section select,
+  .jtts-section input[type=range] {
+    width: 100%;
+  }
+  select {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    outline: none;
+    background: white;
+  }
+  .actions { margin-top: 1.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+  button {
+    padding: 0.55rem 1.2rem;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: opacity 0.2s, background 0.2s;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  #btn-refresh { background: #1976d2; color: white; }
+  #btn-apply   { background: #388e3c; color: white; }
+  .log {
+    margin-top: 1.5rem;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    font-family: monospace;
+    font-size: 0.8rem;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .log .entry { line-height: 1.5; }
+  .log .ts { color: #888; margin-right: 0.4rem; }
+  .log .ok  { color: #89d185; }
+  .log .err { color: #f48771; }
+  .log .info{ color: #9cdcfe; }
+  .compat-note {
+    margin-top: 1.25rem;
+    font-size: 0.78rem;
+    color: #999;
+    border-top: 1px solid #eee;
+    padding-top: 0.75rem;
+  }
+  .device-info {
+    margin-bottom: 1.5rem;
+    padding: 0.6rem 0.9rem;
+    background: #fafafa;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: #555;
+  }
+  .device-info .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    line-height: 1.6;
+  }
+  .device-info .key { color: #888; flex-shrink: 0; }
+  .device-info .val {
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    color: #222;
+    text-align: right;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🤖 Stack-chan Settings (Wi-Fi)</h1>
+  <p class="subtitle">Configure Wi-Fi and API keys over HTTP</p>
+
+  <div class="status-bar">
+    <span class="dot" id="http-dot"></span>
+    <span id="http-label">Loading...</span>
+    <span class="dot" id="wifi-dot" style="margin-left:0.75rem"></span>
+    <span id="wifi-label">Wi-Fi: —</span>
+    <span class="flags">
+      <span class="flag" id="flag-ssid" title="SSID set">S</span>
+      <span class="flag" id="flag-pass" title="Password set">P</span>
+      <span class="flag" id="flag-gkey" title="Gemini key set">G</span>
+      <span class="flag" id="flag-en"   title="Conversation enabled">C</span>
+    </span>
+  </div>
+
+  <div class="device-info" id="device-info">
+    <div class="row"><span class="key">Firmware</span><span class="val" id="dis-fw">—</span></div>
+    <div class="row"><span class="key">ESP-IDF</span><span class="val" id="dis-idf">—</span></div>
+    <div class="row"><span class="key">IP</span><span class="val" id="dis-ip">—</span></div>
+    <div class="row"><span class="key">Board</span><span class="val" id="dis-board">—</span></div>
+    <div class="row" id="dis-battery-row"><span class="key">Battery</span><span class="val" id="dis-battery">—</span></div>
+  </div>
+
+  <label for="ssid">Wi-Fi SSID</label>
+  <input type="text" id="ssid" maxlength="32" placeholder="MyNetwork">
+  <p class="hint">Leave blank to keep current value</p>
+
+  <label for="password">Wi-Fi Password</label>
+  <input type="password" id="password" maxlength="64" placeholder="(leave blank to keep current)">
+
+  <label for="gemini-apikey">Gemini API Key</label>
+  <input type="password" id="gemini-apikey" maxlength="256" placeholder="(leave blank to keep current)">
+
+  <label for="gemini-voice">Gemini AI Voice</label>
+  <select id="gemini-voice">
+    <option value="Aoede">Aoede (bright, expressive)</option>
+    <option value="Puck">Puck (playful, upbeat)</option>
+    <option value="Charon">Charon (calm, measured)</option>
+    <option value="Kore">Kore (warm, friendly)</option>
+    <option value="Fenrir">Fenrir (deep, authoritative)</option>
+    <option value="Leda">Leda (clear, natural)</option>
+    <option value="Orus">Orus (smooth, confident)</option>
+    <option value="Zephyr">Zephyr (airy, gentle)</option>
+  </select>
+  <p class="hint">Voice used by Gemini during AI conversations. Takes effect after reboot.</p>
+
+  <label for="system-prompt">AI Persona / System Prompt</label>
+  <textarea id="system-prompt" rows="6" maxlength="2048"
+            style="width:100%;box-sizing:border-box;font-size:0.8rem;padding:0.4rem;border:1px solid #ccc;border-radius:4px;white-space:pre-wrap"
+            placeholder="Example: You are Stack-chan, a small friendly desktop robot. You speak in short, cheerful sentences and love to tell jokes. You always refer to yourself in third person as Stack-chan."></textarea>
+  <p class="hint">Full personality instructions for Gemini. Replaces the built-in default completely — write complete sentences, not just adjectives. Takes effect after reboot.</p>
+
+  <label for="conv-headers">Extra HTTP Headers (Conversation API)</label>
+  <textarea id="conv-headers" rows="3" maxlength="1024"
+            style="width:100%;box-sizing:border-box;font-size:0.8rem;padding:0.4rem;border:1px solid #ccc;border-radius:4px;white-space:pre-wrap;font-family:monospace"
+            placeholder="CF-Access-Client-Id: xxxxx.access&#10;CF-Access-Client-Secret: yyyyy"></textarea>
+  <p class="hint">Extra headers for the Gemini WebSocket. One per line as "Header-Name: value". Used for Cloudflare Access tokens etc. Takes effect after reboot.</p>
+
+  <label class="toggle-label" for="openai-enabled" style="margin-top:1rem">
+    <input type="checkbox" id="openai-enabled" checked>
+    <span>Enable conversation</span>
+  </label>
+  <p class="hint">When off, keeps the API key but disables the conversation task</p>
+
+
+  <label class="toggle-label" for="bat-gauge-enabled" style="margin-top:1rem">
+    <input type="checkbox" id="bat-gauge-enabled" checked>
+    <span>Show battery gauge</span>
+  </label>
+  <p class="hint">Shows battery level in the top-left of the avatar screen (takes effect after reboot)</p>
+
+  <label class="toggle-label" for="servo-enabled" style="margin-top:1rem">
+    <input type="checkbox" id="servo-enabled" checked>
+    <span>Enable servo</span>
+  </label>
+  <p class="hint">When off, servo power stays off and the servo task is not started (takes effect after reboot). Separate from the runtime torque toggle on the Control tab — this is NVS-persisted.</p>
+
+  <h3 style="margin-top:1.5rem">Claude Code Channel (MCP)</h3>
+  <p class="hint" id="mcp-token-status">Token: <span id="mcp-token-state">—</span></p>
+  <label for="mcp-token">MCP API Token (leave blank to keep / enter a value to update / use Clear to erase)</label>
+  <input type="password" id="mcp-token" autocomplete="off" placeholder="(leave blank to keep current)">
+  <div style="display:flex;gap:0.4rem;margin-top:0.3rem">
+    <button type="button" id="btn-mcp-token-gen">Generate</button>
+    <button type="button" id="btn-mcp-token-show">Show</button>
+    <button type="button" id="btn-mcp-token-clear">Clear</button>
+  </div>
+  <p class="hint">When set, enables the <code>/mcp/*</code> API (Claude Code Channel). When empty, <code>/mcp/*</code> returns 404 (takes effect after reboot).</p>
+
+  <details class="jtts-section" id="jtts-section">
+    <summary>Idle Babble Voice (jtts)</summary>
+    <p class="hint" style="margin-bottom:0.5rem">This controls the robot voice used for idle phrases Stack-chan says when not in a conversation (babble). It does <strong>not</strong> affect the Gemini AI conversation voice — use the "Gemini AI Voice" dropdown above for that. Takes effect after reboot.</p>
+
+    <label for="jtts-voice">Voice type</label>
+    <select id="jtts-voice">
+      <option value="female">Female (childlike)</option>
+      <option value="male">Male (deeper)</option>
+    </select>
+
+    <div class="grid2">
+      <div>
+        <label for="jtts-f0">Pitch F0 (Hz)</label>
+        <input type="number" id="jtts-f0" min="60" max="500" step="1" placeholder="280">
+      </div>
+      <div>
+        <label for="jtts-formant">Formant scale</label>
+        <input type="number" id="jtts-formant" min="0.5" max="2.0" step="0.05" placeholder="1.30">
+      </div>
+      <div>
+        <label for="jtts-mora">Mora duration (ms)</label>
+        <input type="number" id="jtts-mora" min="40" max="300" step="5" placeholder="120">
+      </div>
+      <div>
+        <label for="jtts-gain">Volume (gain)</label>
+        <input type="number" id="jtts-gain" min="0" max="2" step="0.05" placeholder="0.60">
+      </div>
+      <div>
+        <label for="jtts-breath">Breathiness</label>
+        <input type="number" id="jtts-breath" min="0" max="1" step="0.05" placeholder="0.00">
+      </div>
+      <div>
+        <label for="jtts-vibrate">Vibrato rate (Hz)</label>
+        <input type="number" id="jtts-vibrate" min="0" max="10" step="0.1" placeholder="0">
+      </div>
+      <div>
+        <label for="jtts-vibratoc">Vibrato depth (cents)</label>
+        <input type="number" id="jtts-vibratoc" min="0" max="200" step="1" placeholder="0">
+      </div>
+    </div>
+
+    <label for="jtts-phrases" style="margin-top:0.75rem">Idle phrases (one per line, hiragana/katakana only)</label>
+    <textarea id="jtts-phrases" rows="6" placeholder="はろー&#10;ぐっ もーにんぐ&#10;..."></textarea>
+  </details>
+
+  <details class="jtts-section" id="servo-section">
+    <summary>Servo center & range (for custom bases e.g. Takao)</summary>
+    <p class="hint" style="margin-bottom:0.5rem">
+      Servo mounting and range vary by base. Set the center (0..1023) and motion range (degrees) then Save & Reboot. Defaults are for the M5 base.
+    </p>
+    <div class="grid2">
+      <div><label for="sv-yaw-zero">Yaw center (raw)</label>
+        <input type="number" id="sv-yaw-zero" min="0" max="1023" step="1" placeholder="460"></div>
+      <div></div>
+      <div><label for="sv-yaw-min">Yaw min (°)</label>
+        <input type="number" id="sv-yaw-min" min="-90" max="90" step="1" placeholder="-40"></div>
+      <div><label for="sv-yaw-max">Yaw max (°)</label>
+        <input type="number" id="sv-yaw-max" min="-90" max="90" step="1" placeholder="40"></div>
+      <div><label for="sv-pitch-zero">Pitch center (raw)</label>
+        <input type="number" id="sv-pitch-zero" min="0" max="1023" step="1" placeholder="620"></div>
+      <div></div>
+      <div><label for="sv-pitch-min">Pitch min (°)</label>
+        <input type="number" id="sv-pitch-min" min="-90" max="90" step="1" placeholder="-10"></div>
+      <div><label for="sv-pitch-max">Pitch max (°)</label>
+        <input type="number" id="sv-pitch-max" min="-90" max="90" step="1" placeholder="25"></div>
+    </div>
+    <div id="sv-range-area" style="margin-top:0.8rem;padding-top:0.6rem;border-top:1px dashed #555">
+      <p class="hint" style="margin-bottom:0.5rem">
+        Turn on range mode to release servo torque and move the head by hand. Tap "Yaw center", "Yaw min", "Yaw max" etc. to capture positions into the fields above. Then Save & Reboot to confirm.
+      </p>
+      <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+        <button type="button" id="sv-range-mode">Range mode: OFF</button>
+        <span class="hint" id="sv-live-pos">Yaw: -- (--°)   Pitch: -- (--°)</span>
+      </div>
+      <div style="margin-top:0.4rem;display:flex;flex-wrap:wrap;gap:0.3rem">
+        <button type="button" id="sv-cap-yaw-zero" disabled>Capture Yaw center</button>
+        <button type="button" id="sv-cap-yaw-min"  disabled>Capture Yaw min</button>
+        <button type="button" id="sv-cap-yaw-max"  disabled>Capture Yaw max</button>
+        <button type="button" id="sv-cap-pitch-zero" disabled>Capture Pitch center</button>
+        <button type="button" id="sv-cap-pitch-min"  disabled>Capture Pitch min</button>
+        <button type="button" id="sv-cap-pitch-max"  disabled>Capture Pitch max</button>
+      </div>
+    </div>
+  </details>
+
+  <details class="jtts-section" id="led-section">
+    <summary>LED Lights</summary>
+    <p class="hint" style="margin-bottom:0.5rem">Controls the back-panel NeoPixel LEDs. Changes apply immediately (no reboot needed). In <strong>Auto</strong> mode the LEDs react to Stack-chan's conversation state and emotion.</p>
+    <div class="led-mode-btns" id="led-mode-btns">
+      <button type="button" data-mode="4" id="led-btn-auto">Auto</button>
+      <button type="button" data-mode="0" id="led-btn-off">Off</button>
+      <button type="button" data-mode="1" id="led-btn-solid">Solid</button>
+      <button type="button" data-mode="2" id="led-btn-breath">Breath</button>
+      <button type="button" data-mode="3" id="led-btn-rainbow">Rainbow</button>
+      <button type="button" data-mode="5" id="led-btn-chase">Chase</button>
+      <button type="button" data-mode="6" id="led-btn-sparkle">Sparkle</button>
+      <button type="button" data-mode="7" id="led-btn-heartbeat">Heartbeat</button>
+    </div>
+    <div id="led-color-area" style="margin-top:0.75rem;display:none">
+      <label for="led-color">Color</label>
+      <input type="color" id="led-color" value="#404040" style="width:100%;height:2.5rem;border:1px solid #ccc;border-radius:6px;cursor:pointer;padding:0.1rem">
+    </div>
+    <label for="led-brightness" style="margin-top:0.75rem">Brightness: <span id="led-bright-pct">15%</span></label>
+    <input type="range" id="led-brightness" min="0" max="255" value="38" style="width:100%">
+  </details>
+
+  <details class="jtts-section" id="ota-section">
+    <summary>Firmware Update (OTA)</summary>
+    <p class="hint" style="margin-bottom:0.5rem">
+      Select a local <code>firmware.bin</code> and click Flash to write it to the alternate partition and reboot. Wi-Fi OTA is much faster than BLE.
+    </p>
+    <div class="ota-row">
+      <input type="file" id="ota-file" accept=".bin">
+      <button id="btn-ota" type="button" disabled>Flash</button>
+    </div>
+    <div class="ota-status" id="ota-status">
+      <div class="ota-bar"><div class="ota-bar-fill" id="ota-bar-fill"></div></div>
+      <div class="ota-stats" id="ota-stats">Not started</div>
+    </div>
+  </details>
+
+  <div class="actions">
+    <button id="btn-refresh" type="button">Refresh</button>
+    <button id="btn-apply" type="button">Save &amp; Reboot</button>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <p class="compat-note">
+    Configured over Wi-Fi. API keys may be visible to other devices on your network — use the BLE settings app on untrusted networks.
+  </p>
+</div>
+
+
+<script>
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder();
+
+function log(msg, kind = '') {
+  const div = document.createElement('div');
+  div.className = 'entry';
+  const ts = document.createElement('span');
+  ts.className = 'ts';
+  ts.textContent = new Date().toLocaleTimeString();
+  const body = document.createElement('span');
+  body.className = kind;
+  body.textContent = ' ' + msg;
+  div.appendChild(ts);
+  div.appendChild(body);
+  const el = $('log');
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+async function fetchJSON(path) {
+  const r = await fetch(path, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${path} → ${r.status}`);
+  return r.json();
+}
+
+async function postText(path, body) {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    body: body,
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(`${path} → ${r.status} ${t}`);
+  }
+}
+
+async function postBinary(path, bytes) {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: bytes,
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(`${path} → ${r.status} ${t}`);
+  }
+  return r;
+}
+
+function setFlag(id, on) {
+  $(id).classList.toggle('set', !!on);
+}
+
+function setDot(id, klass) {
+  $(id).className = 'dot' + (klass ? ' ' + klass : '');
+}
+
+// --- jtts config form <-> JSON (mirrors the BLE page's logic) ---
+
+const JTTS_NUM_FIELDS = {
+  f0_hz:           'jtts-f0',
+  formant_scale:   'jtts-formant',
+  mora_ms:         'jtts-mora',
+  gain:            'jtts-gain',
+  breathiness:     'jtts-breath',
+  vibrato_rate_hz: 'jtts-vibrate',
+  vibrato_cents:   'jtts-vibratoc',
+};
+
+function readJttsForm() {
+  const obj = {};
+  const voice = $('jtts-voice').value;
+  if (voice) obj.voice = voice;
+  for (const [key, id] of Object.entries(JTTS_NUM_FIELDS)) {
+    const v = $(id).value.trim();
+    if (v !== '') obj[key] = Number(v);
+  }
+  const phrases = $('jtts-phrases').value
+    .split('\n')
+    .map(s => s.trim())
+    .filter(s => s.length);
+  if (phrases.length) obj.phrases = phrases;
+  return Object.keys(obj).length ? JSON.stringify(obj) : '';
+}
+
+function applyJttsToForm(json) {
+  if (!json) return;
+  let obj;
+  try { obj = JSON.parse(json); } catch { return; }
+  if (obj.voice) $('jtts-voice').value = obj.voice;
+  for (const [key, id] of Object.entries(JTTS_NUM_FIELDS)) {
+    if (obj[key] !== undefined) $(id).value = obj[key];
+  }
+  if (Array.isArray(obj.phrases)) $('jtts-phrases').value = obj.phrases.join('\n');
+}
+
+// --- Servo limits ---
+const SV_DEFAULTS = { yaw_zero: 460, yaw_min: -40, yaw_max: 40,
+                      pitch_zero: 620, pitch_min: -10, pitch_max: 25 };
+function applyServoLimitsToForm(json) {
+  let o = { ...SV_DEFAULTS };
+  if (json) { try { Object.assign(o, JSON.parse(json)); } catch {} }
+  $('sv-yaw-zero').value = o.yaw_zero;
+  $('sv-yaw-min').value = o.yaw_min;
+  $('sv-yaw-max').value = o.yaw_max;
+  $('sv-pitch-zero').value = o.pitch_zero;
+  $('sv-pitch-min').value = o.pitch_min;
+  $('sv-pitch-max').value = o.pitch_max;
+}
+function servoLimitsJson() {
+  const num = (id, def) => {
+    const v = parseInt($(id).value, 10);
+    return Number.isFinite(v) ? v : def;
+  };
+  return JSON.stringify({
+    yaw_zero: num('sv-yaw-zero', SV_DEFAULTS.yaw_zero),
+    yaw_min:  num('sv-yaw-min',  SV_DEFAULTS.yaw_min),
+    yaw_max:  num('sv-yaw-max',  SV_DEFAULTS.yaw_max),
+    pitch_zero: num('sv-pitch-zero', SV_DEFAULTS.pitch_zero),
+    pitch_min:  num('sv-pitch-min',  SV_DEFAULTS.pitch_min),
+    pitch_max:  num('sv-pitch-max',  SV_DEFAULTS.pitch_max),
+  });
+}
+
+// --- Servo range-setting mode (hand-driven calibration) ---
+// Same flow as the BLE settings page: toggle ON → device drops torque, user
+// moves head by hand, /api/status pushes live positions through, capture
+// buttons stash them into the form. Save & Reboot persists the limits the
+// same way it always did.
+let svRangeOn = false;
+let svLiveYaw = -1, svLivePitch = -1;
+let svPosPollTimer = null;
+
+function rawDeltaToDeg(raw, zero) {
+  return Math.round((raw - zero) * 5 / 16);
+}
+function updateSvCaptureUi() {
+  const ok = svRangeOn;
+  for (const id of ['sv-cap-yaw-zero','sv-cap-yaw-min','sv-cap-yaw-max',
+                    'sv-cap-pitch-zero','sv-cap-pitch-min','sv-cap-pitch-max']) {
+    $(id).disabled = !ok;
+  }
+  $('sv-range-mode').textContent = 'Range mode: ' + (svRangeOn ? 'ON' : 'OFF');
+}
+async function refreshServoPositions() {
+  try {
+    const s = await fetchJSON('/api/status');
+    svLiveYaw = (typeof s.servo_yaw_raw === 'number') ? s.servo_yaw_raw : -1;
+    svLivePitch = (typeof s.servo_pitch_raw === 'number') ? s.servo_pitch_raw : -1;
+    const zy = parseInt($('sv-yaw-zero').value, 10) || SV_DEFAULTS.yaw_zero;
+    const zp = parseInt($('sv-pitch-zero').value, 10) || SV_DEFAULTS.pitch_zero;
+    const fmt = (raw, z) => raw >= 0
+      ? `${raw} (${rawDeltaToDeg(raw, z) >= 0 ? '+' : ''}${rawDeltaToDeg(raw, z)}°)`
+      : '--';
+    $('sv-live-pos').textContent = `Yaw: ${fmt(svLiveYaw, zy)}   Pitch: ${fmt(svLivePitch, zp)}`;
+  } catch (e) { /* transient */ }
+}
+async function setServoRangeMode(on) {
+  try {
+    await postText('/api/servo-range-mode', on ? '1' : '0');
+    svRangeOn = on;
+    updateSvCaptureUi();
+    clearInterval(svPosPollTimer); svPosPollTimer = null;
+    if (on) {
+      svPosPollTimer = setInterval(refreshServoPositions, 300);
+      log('Range mode: ON (servo torque released)', 'ok');
+      refreshServoPositions();
+    } else {
+      log('Range mode: OFF');
+      svLiveYaw = svLivePitch = -1;
+      $('sv-live-pos').textContent = 'Yaw: -- (--°)   Pitch: -- (--°)';
+    }
+  } catch (e) {
+    log('Range mode toggle failed: ' + e.message, 'err');
+  }
+}
+$('sv-range-mode').addEventListener('click', () => setServoRangeMode(!svRangeOn));
+function captureYaw(which) {
+  if (svLiveYaw < 0) { log('Servo position not yet available', 'err'); return; }
+  if (which === 'zero') { $('sv-yaw-zero').value = svLiveYaw; refreshServoPositions(); return; }
+  const z = parseInt($('sv-yaw-zero').value, 10) || SV_DEFAULTS.yaw_zero;
+  $(which === 'min' ? 'sv-yaw-min' : 'sv-yaw-max').value = rawDeltaToDeg(svLiveYaw, z);
+}
+function capturePitch(which) {
+  if (svLivePitch < 0) { log('Servo position not yet available', 'err'); return; }
+  if (which === 'zero') { $('sv-pitch-zero').value = svLivePitch; refreshServoPositions(); return; }
+  const z = parseInt($('sv-pitch-zero').value, 10) || SV_DEFAULTS.pitch_zero;
+  $(which === 'min' ? 'sv-pitch-min' : 'sv-pitch-max').value = rawDeltaToDeg(svLivePitch, z);
+}
+$('sv-cap-yaw-zero').addEventListener('click', () => captureYaw('zero'));
+$('sv-cap-yaw-min').addEventListener('click',  () => captureYaw('min'));
+$('sv-cap-yaw-max').addEventListener('click',  () => captureYaw('max'));
+$('sv-cap-pitch-zero').addEventListener('click', () => capturePitch('zero'));
+$('sv-cap-pitch-min').addEventListener('click',  () => capturePitch('min'));
+$('sv-cap-pitch-max').addEventListener('click',  () => capturePitch('max'));
+
+// MCP API token: random-generate / show / clear. The "clear" path stores a
+// data-cleared marker so apply() knows to POST an empty body explicitly
+// rather than treating an empty field as "leave as-is".
+const MCP_TOKEN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+function generateMcpToken(len = 32) {
+  const out = new Uint8Array(len);
+  crypto.getRandomValues(out);
+  let s = '';
+  for (let i = 0; i < len; ++i) {
+    s += MCP_TOKEN_ALPHABET[out[i] % MCP_TOKEN_ALPHABET.length];
+  }
+  return s;
+}
+$('btn-mcp-token-gen').addEventListener('click', () => {
+  const el = $('mcp-token');
+  el.value = generateMcpToken();
+  el.type = 'text';
+  delete el.dataset.cleared;
+});
+$('btn-mcp-token-show').addEventListener('click', () => {
+  const el = $('mcp-token');
+  el.type = (el.type === 'password') ? 'text' : 'password';
+});
+$('btn-mcp-token-clear').addEventListener('click', () => {
+  const el = $('mcp-token');
+  el.value = '';
+  el.type = 'password';
+  el.dataset.cleared = '1';
+});
+
+// --- Status refresh ---
+
+// Per-board gating: the Takao base has no INA226 battery monitor. Older
+// firmware that doesn't report "board" in /api/status leaves this null, in
+// which case we keep everything visible (historical M5-base behaviour).
+const BOARD_M5_BASE = 0;
+const BOARD_TAKAO_BASE = 1;
+const BOARD_LABELS = {0: 'CoreS3 + M5 base', 1: 'CoreS3 + Takao base'};
+
+function applyBoardGating(kind) {
+  const noBattery = (kind === BOARD_TAKAO_BASE);
+  const batRow = document.getElementById('dis-battery-row');
+  if (batRow) batRow.style.display = noBattery ? 'none' : '';
+  const batToggle = document.querySelector('label.toggle-label[for="bat-gauge-enabled"]');
+  if (batToggle) batToggle.style.display = noBattery ? 'none' : '';
+  const batHint = batToggle ? batToggle.nextElementSibling : null;
+  if (batHint && batHint.tagName === 'P') batHint.style.display = noBattery ? 'none' : '';
+  const boardEl = document.getElementById('dis-board');
+  if (boardEl) {
+    boardEl.textContent = (kind == null) ? '(unknown)'
+                                         : (BOARD_LABELS[kind] || `kind ${kind}`);
+  }
+}
+
+async function refresh() {
+  try {
+    const s = await fetchJSON('/api/status');
+    $('dis-fw').textContent = s.firmware || '—';
+    $('dis-idf').textContent = s.idf || '—';
+    $('dis-ip').textContent = s.ip || '—';
+    applyBoardGating(typeof s.board === 'number' ? s.board : null);
+    $('dis-battery').textContent = (s.battery_mv == null || s.battery_mv < 0)
+      ? '—'
+      : ((s.battery_pct >= 0 ? s.battery_pct + '% ' : '')
+         + (s.battery_mv / 1000).toFixed(2) + 'V ' + (s.battery_ma | 0) + 'mA');
+
+    $('ssid').value = s.ssid || '';
+    $('openai-enabled').checked = !!s.openai_enabled;
+    $('bat-gauge-enabled').checked = (s.battery_gauge_enabled !== false); // default on if absent
+    $('servo-enabled').checked = (s.servo_enabled !== false); // default on if absent
+    $('mcp-token-state').textContent = s.has_mcp_token ? 'Set' : 'Not set';
+    applyJttsToForm(s.jtts_config || '');
+    applyServoLimitsToForm(s.servo_limits || '');
+    // If the device reports range mode active (e.g. another tab toggled it),
+    // sync our local toggle so the capture buttons enable.
+    if (typeof s.servo_range_mode === 'boolean' && s.servo_range_mode !== svRangeOn) {
+      svRangeOn = s.servo_range_mode;
+      updateSvCaptureUi();
+      clearInterval(svPosPollTimer); svPosPollTimer = null;
+      if (svRangeOn) svPosPollTimer = setInterval(refreshServoPositions, 300);
+    }
+    $('system-prompt').value = s.system_prompt || '';
+    $('system-prompt').dataset.initial = s.system_prompt || '';
+    $('conv-headers').value = s.conv_extra_headers || '';
+    $('conv-headers').dataset.initial = s.conv_extra_headers || '';
+    if (s.gemini_voice) $('gemini-voice').value = s.gemini_voice;
+    loadLedState();
+
+    setFlag('flag-ssid', !!s.ssid);
+    setFlag('flag-pass', !!s.has_password);
+    setFlag('flag-gkey', !!s.has_gemini_key);
+    setFlag('flag-en',   !!s.openai_enabled);
+
+    if (s.wifi_connected) {
+      setDot('wifi-dot', 'wifi-connected');
+      $('wifi-label').textContent = 'Wi-Fi: Connected';
+    } else {
+      setDot('wifi-dot', '');
+      $('wifi-label').textContent = 'Wi-Fi: —';
+    }
+    setDot('http-dot', 'http-connected');
+    $('http-label').textContent = 'HTTP Connected';
+    $('btn-ota').disabled = false;
+    log('Status OK', 'ok');
+  } catch (e) {
+    setDot('http-dot', 'http-error');
+    $('http-label').textContent = 'Connection Failed';
+    log('Status fetch failed: ' + e.message, 'err');
+  }
+}
+
+// --- Apply ---
+
+async function apply() {
+  $('btn-apply').disabled = true;
+  try {
+    const ssid = $('ssid').value;
+    const pass = $('password').value;
+    const geminiKey = $('gemini-apikey').value;
+    const geminiVoice = $('gemini-voice').value;
+    const enabled = $('openai-enabled').checked;
+    const batGauge = $('bat-gauge-enabled').checked;
+    const servoEn = $('servo-enabled').checked;
+    const jtts = readJttsForm();
+
+    if (ssid)      { await postText('/api/ssid', ssid);                       log('SSID sent', 'ok'); }
+    if (pass)      { await postText('/api/password', pass);                   log('Password sent', 'ok'); }
+    if (geminiKey) { await postText('/api/gemini-api-key', geminiKey);        log('Gemini key sent', 'ok'); }
+    if (geminiVoice) { await postText('/api/gemini-voice', geminiVoice);     log('Gemini voice sent', 'ok'); }
+    await postText('/api/openai-enabled', enabled ? '1' : '0');
+    await postText('/api/battery-gauge', batGauge ? '1' : '0');
+    await postText('/api/servo-enabled', servoEn ? '1' : '0');
+    // MCP token: send only when the user typed something OR explicitly hit
+    // "clear" (signalled by data-cleared="1"). An untouched blank field is
+    // "leave as-is".
+    const mcpEl = $('mcp-token');
+    if (mcpEl.value || mcpEl.dataset.cleared === '1') {
+      await postText('/api/mcp-token', mcpEl.value);
+      log('MCP API token sent', 'ok');
+      mcpEl.value = '';
+      delete mcpEl.dataset.cleared;
+    }
+    if (jtts)      { await postText('/api/jtts-config', jtts);                log('jtts config sent', 'ok'); }
+    // LT timekeeper: send whatever's in the form so Apply persists it
+    // (the POST stages it server-side; /api/apply writes NVS).
+    await sendLtConfig();
+    // Servo limits: send the canonical JSON every Apply (cheap; server-side merge ignores no-ops).
+    await postText('/api/servo-limits', servoLimitsJson());                   log('Servo config sent', 'ok');
+    // System prompt: send only when changed (empty after a change = reset to
+    // the firmware default; unchanged = leave the stored prompt untouched).
+    const sysPrompt = $('system-prompt').value;
+    if (sysPrompt !== ($('system-prompt').dataset.initial ?? '')) {
+      await postText('/api/system-prompt', sysPrompt);                        log('System prompt sent', 'ok');
+    }
+    const convHeaders = $('conv-headers').value;
+    if (convHeaders !== ($('conv-headers').dataset.initial ?? '')) {
+      await postText('/api/conv-headers', convHeaders);                       log('Extra headers sent', 'ok');
+    }
+
+    await postText('/api/apply', '');
+    log('Apply done — device will reboot in ~200ms', 'ok');
+    setDot('http-dot', '');
+    $('http-label').textContent = 'Rebooting';
+  } catch (e) {
+    log('Apply failed: ' + e.message, 'err');
+    $('btn-apply').disabled = false;
+  }
+}
+
+// --- OTA ---
+
+const OTA_CHUNK_SIZE = 8192;
+let otaCancel = false;
+
+async function pollOtaStatus() {
+  try {
+    const r = await fetch('/api/ota/status', { cache: 'no-store' });
+    return r.ok ? r.json() : null;
+  } catch { return null; }
+}
+
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB';
+  return (n / 1024 / 1024).toFixed(2) + ' MiB';
+}
+
+async function startOta() {
+  const file = $('ota-file').files[0];
+  if (!file) { log('No file selected', 'err'); return; }
+  if (!file.name.toLowerCase().endsWith('.bin')) {
+    log('Please select a firmware.bin file (ZIP not supported)', 'err');
+    return;
+  }
+
+  $('btn-ota').disabled = true;
+  $('btn-refresh').disabled = true;
+  $('btn-apply').disabled = true;
+  const bar = $('ota-bar-fill');
+  const stats = $('ota-stats');
+  bar.style.width = '0';
+  stats.textContent = 'Preparing...';
+  otaCancel = false;
+
+  const t0 = performance.now();
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    log(`OTA start: ${fmtBytes(bytes.length)}`);
+
+    await postText('/api/ota/control', JSON.stringify({ op: 'begin', size: bytes.length }));
+
+    for (let off = 0; off < bytes.length; off += OTA_CHUNK_SIZE) {
+      if (otaCancel) throw new Error('Cancelled');
+      const slice = bytes.subarray(off, Math.min(off + OTA_CHUNK_SIZE, bytes.length));
+      await postBinary('/api/ota/data', slice);
+      const pct = ((off + slice.length) * 100 / bytes.length);
+      bar.style.width = pct.toFixed(1) + '%';
+      const dt = (performance.now() - t0) / 1000;
+      const rate = (off + slice.length) / dt / 1024;
+      stats.textContent = `${pct.toFixed(1)}%  ${fmtBytes(off + slice.length)} / ${fmtBytes(bytes.length)}  ${rate.toFixed(1)} KiB/s`;
+    }
+
+    await postText('/api/ota/control', JSON.stringify({ op: 'end' }));
+    bar.style.width = '100%';
+    stats.textContent = 'Done — rebooting';
+    log('OTA complete — rebooting to new firmware', 'ok');
+  } catch (e) {
+    log('OTA failed: ' + e.message, 'err');
+    try { await postText('/api/ota/control', JSON.stringify({ op: 'abort' })); } catch {}
+    stats.textContent = 'Failed: ' + e.message;
+  } finally {
+    $('btn-ota').disabled = false;
+    $('btn-refresh').disabled = false;
+    $('btn-apply').disabled = false;
+  }
+}
+
+// --- LED controls -----------------------------------------------------------
+
+let ledCurrentMode = 4; // default auto
+
+function ledModeLabel(m) {
+  return ['Off','Solid','Breath','Rainbow','Auto','Chase','Sparkle','Heartbeat'][m] || '?';
+}
+
+function updateLedModeButtons(mode) {
+  ledCurrentMode = mode;
+  document.querySelectorAll('#led-mode-btns button').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.mode) === mode);
+  });
+  // Show color picker for modes that use a user-chosen color
+  const colorModes = [1, 2, 5, 6, 7]; // Solid, Breath, Chase, Sparkle, Heartbeat
+  $('led-color-area').style.display = colorModes.includes(mode) ? '' : 'none';
+}
+
+async function sendLedPatch(patch) {
+  try {
+    const r = await fetch('/api/led-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    log('LED updated', 'ok');
+  } catch (e) {
+    log('LED update failed: ' + e.message, 'err');
+  }
+}
+
+async function loadLedState() {
+  try {
+    const s = await fetchJSON('/api/led-state');
+    updateLedModeButtons(typeof s.mode === 'number' ? s.mode : 4);
+    if (s.brightness != null) {
+      $('led-brightness').value = s.brightness;
+      $('led-bright-pct').textContent = Math.round(s.brightness / 255 * 100) + '%';
+    }
+    if (s.r != null && s.g != null && s.b != null) {
+      const hex = '#' + [s.r,s.g,s.b].map(v=>v.toString(16).padStart(2,'0')).join('');
+      $('led-color').value = hex;
+    }
+  } catch (e) { /* non-critical */ }
+}
+
+document.querySelectorAll('#led-mode-btns button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mode = parseInt(btn.dataset.mode);
+    updateLedModeButtons(mode);
+    sendLedPatch({ mode });
+  });
+});
+
+$('led-brightness').addEventListener('input', () => {
+  const v = parseInt($('led-brightness').value);
+  $('led-bright-pct').textContent = Math.round(v / 255 * 100) + '%';
+});
+$('led-brightness').addEventListener('change', () => {
+  sendLedPatch({ brightness: parseInt($('led-brightness').value) });
+});
+
+$('led-color').addEventListener('change', () => {
+  const hex = $('led-color').value;
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  sendLedPatch({ r, g, b });
+});
+
+// --- Wire up ---
+
+$('btn-refresh').addEventListener('click', refresh);
+$('btn-apply').addEventListener('click', apply);
+$('btn-ota').addEventListener('click', startOta);
+
+refresh();
+</script>
+</body>
+</html>

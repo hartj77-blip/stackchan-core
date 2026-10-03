@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2026 Kenta IDA <fuga@fugafuga.org>
+// SPDX-License-Identifier: BSL-1.0
+
+#pragma once
+
+#include <wifi_config_service/wifi_config_service.hpp>
+
+#include <esp_http_server.h>
+
+namespace stackchan::wifi_config::http {
+
+// Register all /api/* URI handlers and the static GET / root handler with
+// the running HTTP server. The handlers share a process-wide singleton
+// crypto::Session and staging buffer, mirroring the BLE service.
+void register_handlers(httpd_handle_t server, const config::DeviceConfig& current);
+
+// Update the Wi-Fi-connected flag exposed by /api/status.
+void set_wifi_connected(bool connected);
+
+// Update the cached battery snapshot (mV / mA / percent) exposed by /api/status.
+void set_battery(int millivolts, int milliamps, int percent);
+
+// Register the servo range-mode sink + live position getter. See
+// wifi_config_service.hpp.
+void set_servo_range_mode_sink(config::ServoRangeModeSink sink);
+void set_servo_positions_getter(config::ServoPositionsGetter getter);
+
+// Register the audio pipeline metrics JSON getter. The same callable is also
+// wired into BLE chr 0x1f via config_service; HTTP just calls it on
+// `GET /api/metrics/audio`. nullptr leaves the endpoint returning "{}".
+void set_audio_metrics_getter(config::AudioMetricsJsonGetter getter);
+
+// LED live-state read/write hooks. The closures are shared with BLE chr 0x20.
+// Read-out drives `GET /api/led-state`; the patch sink fires on
+// `POST /api/led-state` once the body has been parsed.
+void set_led_state_getter(config::LedStateGetter getter);
+void set_led_state_sink(config::LedStateSink sink);
+
+// Record the booted board kind for /api/status. See wifi_config_service.hpp.
+void set_board_kind(std::uint8_t kind);
+
+// Set the avatar bytecode sink (called by POST /api/avatar-dsl after the
+// payload has been validated and persisted). See wifi_config_service.hpp.
+void set_avatar_bytecode_sink(AvatarBytecodeSink sink);
+
+// /mcp/* endpoint sinks. See wifi_config_service.hpp for the contract.
+void set_mcp_say_kana_sink(McpSayKanaSink sink);
+void set_mcp_expression_sink(McpExpressionSink sink);
+void set_mcp_balloon_sink(McpBalloonSink sink);
+
+// NFC read/write hooks. See wifi_config_service.hpp for the contract.
+
+} // namespace stackchan::wifi_config::http
