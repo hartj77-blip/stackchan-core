@@ -340,7 +340,8 @@ public:
 
     // ---- launcher: a card grid sized to the app count ----
 
-    void launcher(Canvas& cv, const std::vector<AppView>& apps, int page, LauncherHits& hits) const override
+    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>&, int page,
+                  LauncherHits& hits) const override
     {
         constexpr int kRows = 3, kMargin = 4, kGap = 4, kStripH = 6;
         const int n = int(apps.size());

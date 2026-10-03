@@ -440,7 +440,8 @@ public:
 
     // ---- launcher: the desktop and the Dock ----
 
-    void launcher(Canvas& cv, const std::vector<AppView>& apps, int page, LauncherHits& hits) const override
+    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
+                  LauncherHits& hits) const override
     {
         constexpr int kPerPage = 5;
         if (!blit(cv, g_ ? "graphite_desktop" : "aqua_desktop", 0, 0)) cv.fillScreen(c565(cv, hex(0x2C6FD8)));
@@ -448,18 +449,20 @@ public:
         gel(cv, kW - 66, 30, 58, "Done", true);
         hits.close = {kW - 80, 24, 80, 40};
         // Desktop shortcuts, top left (Finder's desktop icons).
-        struct Place { const char* id; const char* label; const char* icon; };
-        static const Place kPlaces[] = {{"problems", "Problems", "aqua_icon_problems"}, {"glance", "Glance", "aqua_icon_glance"}};
+        // (Two fit left of the Done button.)
         hits.place_count = 0;
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < std::min(2, int(places.size())); ++i) {
+            const PlaceView& p = places[std::size_t(i)];
             const int ix = 10 + i * 70, iy = 30;
-            blit(cv, kPlaces[i].icon, ix + 8, iy);
+            char icon[32];
+            std::snprintf(icon, sizeof(icon), "aqua_icon_%s", p.icon);
+            blit(cv, icon, ix + 8, iy);
             cv.setFont(kAquaB13);
-            const int lw = cv.textWidth(kPlaces[i].label) + 10;
+            const int lw = cv.textWidth(p.label) + 10;
             cv.fillSmoothRoundRect(ix + 35 - lw / 2, iy + 56, lw, 18, 9, c565(cv, hex(0x16407F)));
-            put(cv, kAquaB13, kPlaces[i].label, ix + 35, iy + 65, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
+            put(cv, kAquaB13, p.label, ix + 35, iy + 65, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
             hits.places[i] = {ix, iy - 4, 70, 82};
-            hits.place_ids[i] = kPlaces[i].id;
+            hits.place_ids[i] = p.id;
             ++hits.place_count;
         }
         hits.per_page = kPerPage;

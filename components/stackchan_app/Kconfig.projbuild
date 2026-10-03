@@ -1,0 +1,61 @@
+# Kconfig for the shared Stack-chan core (every firmware tier).
+#
+# Everything here is a build-time *fallback*. The normal way to configure a
+# device is the BLE settings page or the on-device web UI, both of which
+# persist to NVS and override these values at runtime.
+
+menu "Stack-chan clock"
+
+    config STACKCHAN_TIMEZONE
+        string "Timezone (POSIX string)"
+        default "UTC0"
+        help
+            POSIX timezone string used for the HUD clock.
+            Examples: "EST5EDT,M3.2.0,M11.1.0" (US Eastern),
+            "AEST-10AEDT,M10.1.0,M4.1.0/3" (Australia/Sydney),
+            "JST-9" (Japan). Set in sdkconfig.defaults.local.
+
+endmenu
+
+menu "Stack-chan Wi-Fi credentials"
+
+    config STACKCHAN_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            Build-time fallback SSID. Set in sdkconfig.defaults.local
+            (gitignored). Overridden at runtime by the BLE / web settings UI,
+            which is the recommended way to join a network.
+
+    config STACKCHAN_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Build-time fallback password. Set in sdkconfig.defaults.local
+            (gitignored) — never commit a real password here.
+
+endmenu
+
+menu "Stack-chan remote API"
+
+    config STACKCHAN_REMOTE_TOKEN
+        string "Remote API token"
+        default ""
+        help
+            Bearer token the robot's /api/<tier>/* remote-control routes ask
+            for (Authorization: Bearer <token>). Empty = open to the LAN. A
+            tier can pass its own instead (Server Bot uses its desk token).
+            Set it in sdkconfig.defaults.local (gitignored).
+
+endmenu
+
+menu "Stack-chan diagnostics"
+
+    config STACKCHAN_BOOT_MIC_TEST
+        bool "Record 2 s at boot and play it back"
+        default n
+        help
+            Mic/speaker loopback check at every boot. Off by default: it
+            adds ~4 s to boot and records the room.
+
+endmenu

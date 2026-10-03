@@ -345,7 +345,8 @@ public:
 
     // ---- launcher: an "ls" in a box ----
 
-    void launcher(Canvas& cv, const std::vector<AppView>& apps, int page, LauncherHits& hits) const override
+    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>&, int page,
+                  LauncherHits& hits) const override
     {
         constexpr int kPerPage = 5;
         background(cv);

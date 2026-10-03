@@ -1,0 +1,237 @@
+// SPDX-FileCopyrightText: 2026 Kenta IDA <fuga@fugafuga.org>
+// SPDX-License-Identifier: BSL-1.0
+
+#include "servo_task.hpp"
+#include "head.hpp"
+#include "task_util.hpp"
+
+#include <driver/gpio.h>
+#include <driver/uart.h>
+#include <esp_log.h>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+#include "scs_servo/scs_bus.hpp"
+#include "scs_servo/scs_servo.hpp"
+
+namespace stackchan::app {
+
+namespace {
+
+constexpr const char* kTag = "servo";
+constexpr TickType_t kPeriodTicks = pdMS_TO_TICKS(20);
+
+// SCS0009 Goal Speed is roughly in 0.146°/s units; 200 ≈ 30°/s — pleasant
+// head-turning speed. Goal Time = 0 means "use Goal Speed".
+constexpr std::uint16_t kGoalSpeed = 200;
+constexpr std::uint16_t kGoalTime = 0;
+
+void servo_task_entry(void* arg)
+{
+    auto& args = *static_cast<ServoTaskArgs*>(arg);
+
+    auto bus_result = scs_servo::ScsBus::create(args.bus_cfg);
+    if (!bus_result) {
+        ESP_LOGE(kTag, "ScsBus::create failed: %d", static_cast<int>(bus_result.error()));
+        vTaskDeleteWithCaps(nullptr);
+        return;
+    }
+    auto bus = std::move(*bus_result);
+
+    scs_servo::ScsServo yaw{bus, scs_servo::kYawId};
+    scs_servo::ScsServo pitch{bus, scs_servo::kPitchId};
+
+    if (auto r = yaw.ping(); !r) {
+        ESP_LOGW(kTag, "yaw (id=%u) ping failed: %d", scs_servo::kYawId,
+                 static_cast<int>(r.error()));
+    } else {
+        ESP_LOGI(kTag, "yaw (id=%u) ping OK", scs_servo::kYawId);
+    }
+    if (auto r = pitch.ping(); !r) {
+        ESP_LOGW(kTag, "pitch (id=%u) ping failed: %d", scs_servo::kPitchId,
+                 static_cast<int>(r.error()));
+    } else {
+        ESP_LOGI(kTag, "pitch (id=%u) ping OK", scs_servo::kPitchId);
+    }
+    // Torque is engaged on demand: enabled just before a move, released once
+    // the move should have completed, so the servos are silent / cool / free
+    // while the head holds still. Moves are speed-based (kGoalTime = 0), so we
+    // estimate the duration from the angular distance and goal speed. The
+    // on-device 操作 toggle's servo_enabled = false forces torque off and
+    // suppresses moves entirely (脱力).
+    constexpr float kDegPerStep = 0.3125f;      // SCS0009: 1 step ≈ 0.3125°
+    constexpr float kDegPerSpeedUnit = 0.15f;   // goal-speed unit ≈ 0.15 °/s
+    constexpr std::uint32_t kSettleMarginMs = 150; // hold a bit past the estimate
+    constexpr std::uint32_t kMinHoldMs = 120;
+    constexpr std::uint32_t kUnknownMoveMs = 1500;  // start pose / re-drive (origin unknown)
+
+    auto move_ms = [](std::uint16_t from, std::uint16_t to, std::uint16_t speed) -> std::uint32_t {
+        const int delta = (from > to) ? (from - to) : (to - from);
+        const float dps = speed * kDegPerSpeedUnit;
+        if (dps <= 0.0f) return kMinHoldMs;
+        const std::uint32_t ms = static_cast<std::uint32_t>(delta * kDegPerStep / dps * 1000.0f);
+        return ms < kMinHoldMs ? kMinHoldMs : ms;
+    };
+    auto now_ms = [] { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000); };
+
+    // Start with torque off; the first loop drives to the commanded pose.
+    std::uint16_t last_yaw_target = 0xFFFF;
+    std::uint16_t last_pitch_target = 0xFFFF;
+    bool torque_on = false;
+    bool last_enabled = true;
+    std::uint32_t release_at = 0; // earliest time to drop torque after the current move
+    std::uint32_t move_start = 0;
+    // Like M5's firmware: only relax once the servos say they've stopped
+    // (Moving register) — an estimate that's short lets the head sag before
+    // it arrives. Polled, and capped in case a servo never reports.
+    constexpr std::uint32_t kMovingPollMs = 100;
+    constexpr std::uint32_t kMaxHoldMs = 4000;
+
+    // Range-setting mode: torque off (so the user moves the head by hand) and
+    // poll present-position every ~150 ms so the settings UIs can show / capture
+    // it. Cheaper than the 20 ms control loop (each Read is a UART round-trip
+    // ~3 ms; doing it at 20 ms eats half the bus and dwarfs anything else).
+    bool last_range_mode = false;
+    constexpr TickType_t kRangePollTicks = pdMS_TO_TICKS(150);
+    TickType_t next_range_poll = 0;
+
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        const bool range_mode = args.state->servo_range_mode.load(std::memory_order_relaxed) &&
+                                args.state->servo_powered.load(std::memory_order_relaxed);
+        if (range_mode) {
+            if (torque_on || !last_range_mode) {
+                (void)yaw.enable_torque(false);
+                (void)pitch.enable_torque(false);
+                torque_on = false;
+            }
+            last_range_mode = true;
+            last_enabled = false; // force re-drive on exit
+            const TickType_t now = xTaskGetTickCount();
+            // Signed cast so the subtraction handles TickType_t wraparound
+            // ("now has passed next_range_poll" without a raw unsigned compare).
+            if (static_cast<std::int32_t>(now - next_range_poll) >= 0) {
+                next_range_poll = now + kRangePollTicks;
+                if (auto r = yaw.read_present_position()) {
+                    args.state->servo_yaw_raw.store(static_cast<std::int16_t>(*r),
+                                                    std::memory_order_relaxed);
+                }
+                if (auto r = pitch.read_present_position()) {
+                    args.state->servo_pitch_raw.store(static_cast<std::int16_t>(*r),
+                                                      std::memory_order_relaxed);
+                }
+            }
+            vTaskDelayUntil(&last_wake, kPeriodTicks);
+            continue;
+        }
+        if (last_range_mode) {
+            // Exited range mode: drop stale present-position so a stale read
+            // doesn't confuse the UI (re-publish on the next entry).
+            args.state->servo_yaw_raw.store(-1, std::memory_order_relaxed);
+            args.state->servo_pitch_raw.store(-1, std::memory_order_relaxed);
+            last_yaw_target = last_pitch_target = 0xFFFF; // re-drive
+            last_range_mode = false;
+        }
+
+        // Rail off (head mode Off, or still settling): nothing to talk to.
+        const bool enabled = args.state->servo_enabled.load(std::memory_order_relaxed) &&
+                             args.state->servo_powered.load(std::memory_order_relaxed);
+        if (!enabled) {
+            if (torque_on) {
+                (void)yaw.enable_torque(false);
+                (void)pitch.enable_torque(false);
+                torque_on = false;
+            }
+            last_enabled = false;
+            vTaskDelayUntil(&last_wake, kPeriodTicks);
+            continue;
+        }
+        if (!last_enabled) {
+            // Re-enabled (復帰): re-drive to the commanded pose.
+            last_yaw_target = last_pitch_target = 0xFFFF;
+            last_enabled = true;
+        }
+
+        // Audio guard: the servos and the speaker amp/codec share a power rail,
+        // and the current draw of a move (or the transient of toggling torque)
+        // sags it enough to glitch / cut the audio. While speech output is in
+        // progress, hold the head perfectly still — no goal writes, no torque
+        // changes. The mask is set/cleared by the application at speech
+        // start/end (conversation reply, idle babble). We never poll the
+        // speaker directly: its isPlaying() flickers false between streamed
+        // reply segments and would let the head twitch mid-reply.
+        if (args.state->servo_masked.load(std::memory_order_relaxed)) {
+            vTaskDelayUntil(&last_wake, kPeriodTicks);
+            continue;
+        }
+
+        // Clamp commanded angles to the configured motion range so callers
+        // (demo, conversation, future UI) all stay within the per-device limits.
+        // Limits are live (Settings > Head > Calibrate changes them).
+        const ServoLimits lim = head::limits();
+        const float yaw_deg = clamp_deg(args.state->target_yaw_deg.load(std::memory_order_relaxed),
+                                        lim.yaw_min_deg, lim.yaw_max_deg);
+        const float pitch_deg = clamp_deg(args.state->target_pitch_deg.load(std::memory_order_relaxed),
+                                          lim.pitch_min_deg, lim.pitch_max_deg);
+        const std::uint16_t yaw_target = scs_servo::deg_to_raw(yaw_deg, lim.yaw_zero);
+        const std::uint16_t pitch_target = scs_servo::deg_to_raw(pitch_deg, lim.pitch_zero);
+
+        // Non-zero servo_speed_override lets the demo task drive snappy
+        // gestures (e.g. head shake on nadenade) without permanently raising
+        // the default head-turn speed.
+        const std::uint16_t override = args.state->servo_speed_override.load(std::memory_order_relaxed);
+        const std::uint16_t speed = override != 0 ? override : kGoalSpeed;
+
+        if (yaw_target != last_yaw_target || pitch_target != last_pitch_target) {
+            // Engage torque just before driving.
+            if (!torque_on) {
+                (void)yaw.enable_torque(true);
+                (void)pitch.enable_torque(true);
+                torque_on = true;
+            }
+            std::uint32_t mv = kMinHoldMs;
+            if (yaw_target != last_yaw_target) {
+                const std::uint32_t a = (last_yaw_target == 0xFFFF)
+                                            ? kUnknownMoveMs
+                                            : move_ms(last_yaw_target, yaw_target, speed);
+                if (a > mv) mv = a;
+                (void)yaw.write_goal_position(yaw_target, kGoalTime, speed);
+                last_yaw_target = yaw_target;
+            }
+            if (pitch_target != last_pitch_target) {
+                const std::uint32_t a = (last_pitch_target == 0xFFFF)
+                                            ? kUnknownMoveMs
+                                            : move_ms(last_pitch_target, pitch_target, speed);
+                if (a > mv) mv = a;
+                (void)pitch.write_goal_position(pitch_target, kGoalTime, speed);
+                last_pitch_target = pitch_target;
+            }
+            move_start = now_ms();
+            release_at = move_start + mv + kSettleMarginMs;
+        } else if (torque_on && now_ms() >= release_at) {
+            const auto ym = yaw.read_moving();
+            const auto pm = pitch.read_moving();
+            const bool moving = (ym && *ym) || (pm && *pm);
+            if (moving && now_ms() - move_start < kMaxHoldMs) {
+                release_at = now_ms() + kMovingPollMs; // still travelling: check again
+            } else {
+                // Arrived and holding still → release torque.
+                (void)yaw.enable_torque(false);
+                (void)pitch.enable_torque(false);
+                torque_on = false;
+            }
+        }
+
+        vTaskDelayUntil(&last_wake, kPeriodTicks);
+    }
+}
+
+} // namespace
+
+void start_servo_task(ServoTaskArgs& args)
+{
+    (void)spawn_task(servo_task_entry, "servo", 8192, &args, 4, 0);
+}
+
+} // namespace stackchan::app

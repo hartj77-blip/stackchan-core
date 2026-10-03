@@ -1,0 +1,3 @@
+dependencies:
+  # AAC / Opus decode for the Gemini Live reply audio stream.
+  espressif/esp_audio_codec: "^2.5.0"

@@ -131,9 +131,16 @@ struct AppView {
     std::uint16_t color = 0; // RGB565 accent (Default)
     const char* icon = "";   // "server", "glance", "head", "leds", "settings"
 };
+// A shortcut besides the apps (Aqua's desktop icons, Luna's start-menu
+// places), registered by the firmware tier. `icon` names the art like
+// AppView::icon ("problems", "glance", "server", "settings"...).
+struct PlaceView {
+    const char* id = "";
+    const char* label = "";
+    const char* icon = "";
+};
 struct LauncherHits {
-    // Shortcuts besides the apps (desktop icons, start-menu places), by id:
-    // "dash", "glance", "problems", "settings", "quick".
+    // Where the places were drawn, by PlaceView::id ("face" = back to the face).
     Rect places[4];
     const char* place_ids[4] = {};
     int place_count = 0;
@@ -230,7 +237,8 @@ public:
     // ---- whole screens ----
     virtual void overview(Canvas& cv, const OverviewView& v, const HeaderSpec& h, OverviewHits& hits) const = 0;
     virtual void page(Canvas& cv, const PageView& v, const HeaderSpec& h, PageHits& hits) const = 0;
-    virtual void launcher(Canvas& cv, const std::vector<AppView>& apps, int page, LauncherHits& hits) const = 0;
+    virtual void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
+                          LauncherHits& hits) const = 0;
     // Drawn over the face each frame; says where its targets are.
     virtual void hud(Canvas& cv, const HudView& v, HudHits& hits) const = 0;
 

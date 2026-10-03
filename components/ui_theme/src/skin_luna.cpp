@@ -512,7 +512,8 @@ public:
 
     // ---- launcher: the start menu over the hillside desktop ----
 
-    void launcher(Canvas& cv, const std::vector<AppView>& apps, int page, LauncherHits& hits) const override
+    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
+                  LauncherHits& hits) const override
     {
         constexpr int kPerPage = 5;
         if (!blit(cv, "luna_desktop", 0, 0)) cv.fillScreen(c565(cv, hex(0x3A6EA5)));
@@ -555,19 +556,19 @@ public:
         const int rx = lx + lw, rw = mw - 4 - lw;
         cv.fillRect(rx, ly, rw, body_h, c565(cv, hex(0xD3E5FA)));
         cv.drawFastVLine(rx, ly, body_h, c565(cv, hex(0x95BDEE)));
-        struct Place { const char* id; const char* label; const char* icon; };
-        static const Place kPlaces[] = {{"dash", "My Server", "luna_icon_server_s"},
-                                        {"glance", "Glance", "luna_icon_glance_s"},
-                                        {"problems", "Problems", "luna_icon_problems_s"}};
         hits.place_count = 0;
-        const int ph = body_h / 3;
-        for (int i = 0; i < 3; ++i) {
+        const int np = std::min(3, int(places.size()));
+        const int ph = body_h / 3; // three slots, from the top, however many there are
+        for (int i = 0; i < np; ++i) {
+            const PlaceView& p = places[std::size_t(i)];
             const int y = ly + i * ph;
-            blit(cv, kPlaces[i].icon, rx + 3, y + (ph - 26) / 2);
+            char icon[32];
+            std::snprintf(icon, sizeof(icon), "luna_icon_%s_s", p.icon);
+            blit(cv, icon, rx + 3, y + (ph - 26) / 2);
             cv.setFont(kLunaB13);
-            put(cv, kLunaB13, fit(cv, kPlaces[i].label, rw - 30).c_str(), rx + 26, y + ph / 2, hex(0x0A246A));
+            put(cv, kLunaB13, fit(cv, p.label, rw - 30).c_str(), rx + 26, y + ph / 2, hex(0x0A246A));
             hits.places[i] = {rx, y, rw, ph};
-            hits.place_ids[i] = kPlaces[i].id;
+            hits.place_ids[i] = p.id;
             ++hits.place_count;
         }
         // The pressed start button closes the menu again.

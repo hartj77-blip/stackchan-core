@@ -29,6 +29,7 @@ on the CoreS3 doesn't allow one image with everything).
 | `jtts` | Built-in robotic voice |
 | `flash_assets` | Memory-maps read-only blobs from the `assets` partition |
 | `ui_theme` | UI themes: Default, Aqua, Luna, Terminal (`ui::Skin`) |
+| `stackchan_app` | The robot itself: boot (`stackchan::app::run`), face HUD, screens framework, settings, quick panel, launcher, head, LEDs, inner life, senses, Gemini conversation + body tools, the worker, the remote API |
 | `M5Unit-NFC`, `M5UnitUnified`, `M5Utility`, `M5HAL` | Vendored M5 NFC stack (ST25R3916) |
 | `M5Unified`, `M5GFX`, `tl_expected` | Upstream submodules |
 
@@ -49,6 +50,40 @@ and in the firmware's top-level `CMakeLists.txt`, before `project()`:
 ```cmake
 set(EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/core/components)
 ```
+
+and after `project()` (lets the NFC stack use M5Unified's I2C bus):
+
+```cmake
+if(TARGET __idf_M5UnitUnified AND TARGET __idf_M5Unified)
+    target_link_libraries(__idf_M5UnitUnified PRIVATE __idf_M5Unified)
+endif()
+```
+
+`partitions.csv` in the firmware is a symlink to `core/partitions.csv`.
+The firmware's `main` component `REQUIRES stackchan_app`, and its
+`app_main` hands the core its hooks (`stackchan_app/tier.hpp`):
+
+```cpp
+extern "C" void app_main()
+{
+    stackchan::app::tier::Hooks hooks;
+    hooks.name = "gemini";        // remote API at /api/gemini/*
+    hooks.init = my_init;         // register apps, places, tools, routes...
+    stackchan::app::run(hooks);   // never returns
+}
+```
+
+What a tier can plug in:
+
+| Hook | Where |
+|---|---|
+| Apps, desktop / start-menu places | `launcher::register_app`, `register_place` |
+| Assistant tools + instructions | `tools::add` (`tools.hpp`) |
+| Its own LED effect (first tile in LEDs) | `led::set_tier_effect` (`led_fx.hpp`) |
+| Remote routes, status fields | `remote::add_route`, `set_status_extra` |
+| HUD stats strip + countdown chip | `Hooks::hud`, `chip_active`, `chip_tap`, `strip_tap` |
+| Per-frame work, quiet hours | `Hooks::tick`, `Hooks::quiet` |
+| Blocking jobs (HTTP...) | `worker::submit` |
 
 ## License
 

@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: 2026 JJ Hartnett <jj.hartnett777@gmail.com>
+// SPDX-License-Identifier: BSL-1.0
+
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "shared_state.hpp"
+
+namespace stackchan::ui {
+struct HudView;
+}
+
+// One firmware tier (Gemini, Roombot, Server Bot) on the shared core. The
+// core boots the robot (board, audio, settings services, face, head, LEDs,
+// Gemini Live, the remote API, the screens and launcher) and calls these
+// hooks where a tier adds its own things. Every hook is optional.
+//
+//   extern "C" void app_main() { stackchan::app::run(my_tier()); }
+namespace stackchan::app::tier {
+
+struct Hooks {
+    // Short lowercase name: the remote API lives under /api/<name>/*.
+    const char* name = "stackchan";
+    // Bearer token the remote API asks for; nullptr or "" = the core's
+    // CONFIG_STACKCHAN_REMOTE_TOKEN (empty = open to the LAN).
+    const char* remote_token = nullptr;
+
+    // After the core's screens are set up and before the launcher's own apps
+    // (Head, LEDs, Settings) are registered: init the tier's modules and
+    // register its apps, launcher places, assistant tools, LED effect, HUD
+    // extras and remote routes. Runs on app_main (internal stack).
+    void (*init)(SharedState&) = nullptr;
+    // Every demo_loop frame (~30 ms), on demo_loop's internal stack.
+    void (*tick)(SharedState&, std::uint32_t now_ms) = nullptr;
+    // Quiet hours: lights dim, Aqua goes Graphite. nullptr = night only.
+    bool (*quiet)() = nullptr;
+    // A tap on the HUD's stats strip (only drawn when hud() fills it).
+    void (*strip_tap)() = nullptr;
+    // Fills the tier's parts of the face HUD (stats strip, admin chip).
+    void (*hud)(ui::HudView&) = nullptr;
+    // The HUD's countdown chip (e.g. Server Bot's admin window): is it on,
+    // and what a tap on it does.
+    bool (*chip_active)() = nullptr;
+    void (*chip_tap)() = nullptr;
+    // POST /api/<name>/open {app, page}: the tier's own screens. Return
+    // false if `app` isn't one (the core then tries its own and the
+    // launcher's apps by id).
+    bool (*open)(const std::string& app, const std::string& page) = nullptr;
+};
+
+const Hooks& get();
+
+} // namespace stackchan::app::tier
+
+namespace stackchan::app {
+
+// Boots the robot and runs demo_loop forever. Call it from app_main().
+[[noreturn]] void run(const tier::Hooks& hooks);
+
+} // namespace stackchan::app
