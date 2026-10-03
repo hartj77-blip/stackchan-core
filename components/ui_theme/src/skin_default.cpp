@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "skins.hpp"
 
@@ -412,9 +414,21 @@ public:
         const bool glyph = v.line_icon != HudView::LineIcon::None;
         cv.setFont(&fonts::Font2);
         cv.setTextSize(1);
+        // Font2 has no "\u00B0": split there and draw a small ring instead.
         const std::string text = fit(cv, v.line, kTextMax);
+        std::vector<std::string> parts;
+        for (std::size_t from = 0;;) {
+            const std::size_t at = text.find("\xC2\xB0", from);
+            parts.push_back(text.substr(from, at == std::string::npos ? std::string::npos : at - from));
+            if (at == std::string::npos) break;
+            from = at + 2;
+        }
+        constexpr int kDegW = 7;
+        int text_w = 0;
+        for (const auto& p : parts) text_w += cv.textWidth(p.c_str());
+        text_w += kDegW * static_cast<int>(parts.size() - 1);
         const int pad = glyph ? 32 : 14;
-        const int w = pad + cv.textWidth(text.c_str()) + 14;
+        const int w = pad + text_w + 14;
         const int x0 = cv.width() / 2 - w / 2, y0 = cv.height() - kStripH - 6, cy = y0 + kStripH / 2;
         const Rgb accent = v.line_icon == HudView::LineIcon::Paused    ? Rgb{235, 200, 90}
                            : v.line_icon == HudView::LineIcon::Playing ? Rgb{90, 160, 240}
@@ -423,7 +437,16 @@ public:
         cv.fillRoundRect(x0, y0, w, kStripH, kStripH / 2, cv.color565(20, 22, 28));
         cv.drawRoundRect(x0, y0, w, kStripH, kStripH / 2, c565(cv, accent));
         if (glyph) line_glyph(cv, v.line_icon, x0 + 18, cy, accent);
-        put(cv, &fonts::Font2, text.c_str(), x0 + pad, cy, Rgb{225, 228, 235});
+        const Rgb fg{225, 228, 235};
+        int x = x0 + pad;
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            put(cv, &fonts::Font2, parts[i].c_str(), x, cy, fg);
+            x += cv.textWidth(parts[i].c_str());
+            if (i + 1 < parts.size()) {
+                cv.drawRoundRect(x + 1, cy - 7, 5, 5, 2, c565(cv, fg));
+                x += kDegW;
+            }
+        }
         cv.end_group();
         return {x0, y0, w, kStripH};
     }

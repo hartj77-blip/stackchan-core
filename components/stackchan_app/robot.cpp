@@ -368,17 +368,17 @@ void demo_loop(const std::string& jtts_config_json, bool has_battery, bool conve
     int wake_level = 128;
 
     for (;;) {
-        // Drive M5.update() so M5.Touch / M5.BtnPWR latch their state machines.
-        M5.update();
-
-        const std::uint32_t now_ms = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
-
         // A component owns the internal I2C bus for a moment (camera sensor
-        // setup): stay off it.
+        // setup): stay off it. Before M5.update(), which reads the touch
+        // panel and the power chip over that bus.
         if (g_state->i2c_quiet.load(std::memory_order_relaxed)) {
             vTaskDelay(pdMS_TO_TICKS(20));
             continue;
         }
+        // Drive M5.update() so M5.Touch / M5.BtnPWR latch their state machines.
+        M5.update();
+
+        const std::uint32_t now_ms = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
 
         // Battery: sample the INA226 every few seconds and fan the result out to
         // the device UI (SharedState) + the BLE / Wi-Fi settings services.
