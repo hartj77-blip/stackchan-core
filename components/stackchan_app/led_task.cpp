@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "led_task.hpp"
+#include "tier.hpp"
 #include "task_util.hpp"
 
 #include <algorithm>
@@ -201,6 +202,8 @@ void fx_alive(Frame& f, const SharedState& state, float t)
     // Moments.
     target += 0.30f * s.perk * live;
     target *= 1.0f - 0.45f * s.sigh * live;
+    // The tier says something's playing: it's watching / listening along, quieter.
+    if (const auto& th = tier::get(); th.quiet_glow != nullptr && th.quiet_glow()) target *= 0.6f;
     // Waking is gradual: for a few seconds after, the glow follows slowly.
     if (was_asleep && !s.asleep) waking = 2.5f;
     was_asleep = s.asleep;

@@ -491,6 +491,16 @@ public:
             else std::snprintf(s, sizeof(s), "Desk offline");
             put(cv, kLunaB13, s, 106, y + 15, hex(0xFFFFFF));
             hits->strip = {80, y - 8, 158, 38};
+        } else if (v != nullptr && !v->line.empty() && hits != nullptr) {
+            static const Stop kBtn[] = {{0, hex(0x3C7AE8)}, {1, hex(0x2257C9)}};
+            cv.fillSmoothRoundRect(82, y + 3, 154, 24, 3, c565(cv, hex(0x1B48B8)));
+            vgrad(cv, 83, y + 4, 152, 22, kBtn, 2);
+            const bool glyph = v->line_icon != HudView::LineIcon::None;
+            if (glyph) line_glyph(cv, v->line_icon, 96, y + 15, hex(0xFFFFFF));
+            cv.setFont(kLunaB13);
+            const int tx = glyph ? 108 : 92;
+            put(cv, kLunaB13, fit(cv, v->line, 230 - tx).c_str(), tx, y + 15, hex(0xFFFFFF));
+            hits->strip = {80, y - 8, 158, 38};
         }
         static const Stop kTray[] = {{0, hex(0x18BBFF)}, {0.1f, hex(0x0F9DF3)}, {1, hex(0x0B78D7)}};
         vgrad(cv, 240, y, 80, 30, kTray, 3);

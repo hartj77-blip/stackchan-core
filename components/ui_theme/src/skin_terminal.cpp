@@ -416,15 +416,27 @@ public:
             cv.end_group();
             return;
         }
-        const Rgb tag = !v.desk_ok ? kDim : v.level == Level::Crit ? kRed : v.level == Level::Warn ? kAmber : kFg;
-        t(cv, "[srv]", 0, 14, tag);
-        char line[48];
-        if (!v.desk_ok) std::snprintf(line, sizeof(line), "desk offline");
-        else std::snprintf(line, sizeof(line), "cpu %d%%  %d\xC2\xB0" "c  disk %d%%", v.cpu, v.temp, v.disk);
-        t(cv, line, 6, 14, kFg);
+        const int clock_cols = v.clock[0] != '\0' ? int(std::strlen(v.clock)) + 1 : 0;
+        if (v.stats) {
+            const Rgb tag = !v.desk_ok ? kDim : v.level == Level::Crit ? kRed : v.level == Level::Warn ? kAmber : kFg;
+            t(cv, "[srv]", 0, 14, tag);
+            char line[48];
+            if (!v.desk_ok) std::snprintf(line, sizeof(line), "desk offline");
+            else std::snprintf(line, sizeof(line), "cpu %d%%  %d\xC2\xB0" "c  disk %d%%", v.cpu, v.temp, v.disk);
+            t(cv, line, 6, 14, kFg);
+        } else if (!v.line.empty()) {
+            const char* tag = v.line_icon == HudView::LineIcon::Playing  ? "[play]"
+                              : v.line_icon == HudView::LineIcon::Paused ? "[paus]"
+                                                                         : "[info]";
+            t(cv, tag, 0, 14, v.line_icon == HudView::LineIcon::Paused ? kAmber : kFg);
+            std::string s = lower(v.line);
+            const std::size_t room = std::size_t(std::max(1, kCols - 7 - clock_cols));
+            if (s.size() > room) s = s.substr(0, room - 1) + "~";
+            t(cv, s, 7, 14, kFg);
+        }
         if (v.clock[0] != '\0') t(cv, v.clock, float(kCols - int(std::strlen(v.clock))), 14, kTitle);
         cv.end_group();
-        if (v.stats) strip = {0, y - 8, kW, kCh + 8};
+        if (v.stats || !v.line.empty()) strip = {0, y - 8, kW, kCh + 8};
     }
 
     // ---- the CRT pass: soft scanlines, a faint glow, darker corners, a

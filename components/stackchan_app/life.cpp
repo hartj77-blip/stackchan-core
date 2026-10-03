@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "life.hpp"
+#include "tier.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -223,7 +224,8 @@ void tick(std::uint32_t now)
 
     // ---- sleep ---------------------------------------------------------------------
     if (g_force_sleep.exchange(false)) s.asleep = true;
-    const bool busy = s.talking;
+    const auto& tier_hooks = tier::get();
+    const bool busy = s.talking || (tier_hooks.busy != nullptr && tier_hooks.busy());
     // Lights out at night: it settles after 3 quiet minutes instead of 10.
     const bool lights_out = night(h) && senses::reading().dark_ms > 3 * 60 * 1000;
     const std::uint32_t settle_ms = lights_out ? 3 * 60 * 1000 : 10 * 60 * 1000;

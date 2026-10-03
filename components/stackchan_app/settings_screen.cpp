@@ -44,15 +44,6 @@ std::uint32_t now_ms()
     return static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
 }
 
-// Load, change, save: the whole config is one NVS record set.
-template <typename F>
-void save_cfg(F&& change)
-{
-    auto cfg = config::store::load();
-    change(cfg);
-    (void)config::store::save(cfg);
-}
-
 std::string current_ip()
 {
     esp_netif_t* nif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
@@ -72,65 +63,12 @@ std::string fmt(const char* f, int a, int b = 0)
     return buf;
 }
 
-// ---- the row model -------------------------------------------------------
-
-struct Page;
-
-struct Row {
-    enum class Kind { Toggle, Choice, Slider, Buttons, Link, Info } kind;
-    std::string label;
-    std::function<std::string()> sub;  // second line (Toggle/Link/Info) or value
-    std::function<int()> get;           // Toggle 0/1, Choice index, Slider 0..100
-    std::function<void(int)> set;       // Toggle/Choice/Slider value, Buttons index, Link: run
-    std::vector<const char*> options;   // Choice / Buttons labels
-    Page* link = nullptr;               // Link: open this page (else run set(0))
-    std::function<void(int)> commit;    // Slider: on release (save); set() runs live while dragging
-};
-
-struct Page {
-    std::string title;
-    std::vector<Row> rows;
-    bool tiles = false;                 // home: rows as 2-column tiles
-    std::uint32_t refresh_ms = 1000;    // live values (0 = only on change)
-    std::uint32_t idle_close_ms = 60000;
-    bool range_mode = false;            // head limp (hand-positioned) while on top
-    std::function<void()> on_enter;     // when navigated to
-};
-
-Row toggle(std::string label, std::function<bool()> get, std::function<void(bool)> set,
-           std::function<std::string()> sub = {})
-{
-    return Row{Row::Kind::Toggle, std::move(label), std::move(sub), [get] { return get() ? 1 : 0; },
-               [set](int v) { set(v != 0); }, {}, nullptr};
-}
-Row info(std::string label, std::function<std::string()> value)
-{
-    return Row{Row::Kind::Info, std::move(label), std::move(value), {}, {}, {}, nullptr};
-}
-Row link(std::string label, Page* page, std::function<std::string()> sub = {})
-{
-    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, {}, {}, page};
-}
-Row action(std::string label, std::function<void()> run, std::function<std::string()> sub = {})
-{
-    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, [run](int) { run(); }, {}, nullptr};
-}
-// Percent slider: set() while the finger moves, commit() once on release.
-Row slider(std::string label, std::function<int()> get, std::function<void(int)> set, std::function<void(int)> commit)
-{
-    Row r{Row::Kind::Slider, std::move(label), {}, std::move(get), std::move(set), {}, nullptr};
-    r.commit = std::move(commit);
-    return r;
-}
-
 // ---- pages -------------------------------------------------------------------
 
 Page g_home, g_assistant, g_head, g_calibrate, g_connections, g_display, g_sound, g_about;
 
 constexpr std::array<std::uint8_t, 6> kSleepMinutes{0, 1, 2, 5, 10, 30}; // Display > Screen sleep
 
-int pct_of(int level) { return (level * 100 + 127) / 255; }
-int level_of(int pct) { return std::clamp(pct, 0, 100) * 255 / 100; }
 ServoLimits g_stage; // calibration in progress
 
 void build_pages()
@@ -660,19 +598,36 @@ void init(SharedState& state)
     build_pages();
 }
 
-void open(Section s)
+Page& page(Section s)
 {
-    Page* sub = nullptr;
     switch (s) {
     case Section::Home: break;
-    case Section::Assistant: sub = &g_assistant; break;
-    case Section::Head: sub = &g_head; break;
-    case Section::Connections: sub = &g_connections; break;
-    case Section::Display: sub = &g_display; break;
-    case Section::Sound: sub = &g_sound; break;
-    case Section::About: sub = &g_about; break;
+    case Section::Assistant: return g_assistant;
+    case Section::Head: return g_head;
+    case Section::Connections: return g_connections;
+    case Section::Display: return g_display;
+    case Section::Sound: return g_sound;
+    case Section::About: return g_about;
     }
-    g_screen.show(g_home, sub);
+    return g_home;
+}
+
+Row* find_row(Page& p, const std::string& label)
+{
+    for (auto& r : p.rows) {
+        if (r.label == label) return &r;
+    }
+    return nullptr;
+}
+
+void open(Section s)
+{
+    g_screen.show(g_home, s == Section::Home ? nullptr : &page(s));
+}
+
+void open_page(Page& p, bool over_app)
+{
+    g_screen.show(p, nullptr, over_app);
 }
 
 std::mutex g_later_mutex;

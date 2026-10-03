@@ -28,6 +28,7 @@ using Dispatch = std::optional<std::string> (*)(const std::string& name, const s
 
 // A tier's tools. `instructions` is added to the persona after the core's
 // (start it with a space); `dispatch` returns nullopt for a name not its own.
+// A tool named like a core one replaces it (definition and handler).
 struct Set {
     const char* instructions = "";
     std::vector<conversation::ToolDefinition> (*definitions)() = nullptr;

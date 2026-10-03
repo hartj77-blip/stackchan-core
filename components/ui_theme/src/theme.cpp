@@ -147,6 +147,19 @@ void put(Canvas& cv, const lgfx::IFont* f, const char* s, int x, int y, Rgb c, l
     cv.drawString(s, x, y);
 }
 
+void line_glyph(Canvas& cv, HudView::LineIcon icon, int cx, int cy, Rgb c)
+{
+    const std::uint16_t col = cv.color565(c.r, c.g, c.b);
+    if (icon == HudView::LineIcon::Paused) {
+        cv.fillRect(cx - 5, cy - 6, 4, 12, col);
+        cv.fillRect(cx + 1, cy - 6, 4, 12, col);
+    } else if (icon == HudView::LineIcon::Playing) { // a quaver
+        cv.fillCircle(cx - 2, cy + 4, 4, col);
+        cv.fillRect(cx + 1, cy - 8, 2, 12, col);
+        cv.fillTriangle(cx + 1, cy - 8, cx + 7, cy - 4, cx + 1, cy - 3, col);
+    }
+}
+
 } // namespace detail
 
 // ---- text with symbols ----------------------------------------------------------

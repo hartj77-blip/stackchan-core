@@ -308,7 +308,7 @@ def luna_desktop(w=320, h=240):
 
 
 # =============================================================================
-# Icons: the same five objects, in two styles
+# Icons: the same objects, in two styles
 # =============================================================================
 
 def icon(kind, d, style):
@@ -370,6 +370,69 @@ def icon(kind, d, style):
         dr.polygon([(24 * k, 5 * k), (44 * k, 41 * k), (4 * k, 41 * k)], fill=(250, 190, 40, 255), outline=out, width=ow)
         dr.rectangle([22 * k, 16 * k, 26 * k, 30 * k], fill=(40, 30, 10, 255))
         dr.rectangle([22 * k, 33 * k, 26 * k, 37 * k], fill=(40, 30, 10, 255))
+    # ---- Roombot's apps ----
+    elif kind == "clock":
+        el((5, 5, 43, 43), (245, 245, 248, 255) if style == "aqua" else (250, 250, 250, 255),
+           outline=(70, 75, 90, 255) if style == "aqua" else None)
+        for i in range(12):
+            a = i * math.pi / 6
+            r0 = 15 if i % 3 else 13
+            dr.line([((24 + r0 * math.cos(a)) * k, (24 + r0 * math.sin(a)) * k),
+                     ((24 + 17 * math.cos(a)) * k, (24 + 17 * math.sin(a)) * k)], fill=(90, 95, 110, 255),
+                    width=max(1, int(1.2 * k)))
+        dr.line([(24 * k, 24 * k), (24 * k, 12 * k)], fill=(30, 30, 35, 255), width=int(2.4 * k))  # 12
+        dr.line([(24 * k, 24 * k), (33 * k, 27 * k)], fill=(30, 30, 35, 255), width=int(2.4 * k))  # ~4
+        el((22, 22, 26, 26), (220, 60, 50, 255), outline=(0, 0, 0, 0))
+    elif kind == "lights":
+        el((11, 3, 37, 29), (255, 214, 90, 255))
+        rr((17, 26, 31, 34), 2, (255, 214, 90, 255))
+        for i in range(3):
+            y = 34 + i * 3.4
+            rr((17, y, 31, y + 3), 1.5, (170, 176, 188, 255))
+        dr.line([(24 * k, 28 * k), (24 * k, 16 * k)], fill=(200, 140, 30, 255), width=int(1.4 * k))
+    elif kind == "calendar":
+        rr((6, 8, 42, 43), 5, (250, 250, 252, 255))
+        rr((6, 8, 42, 19), 5, (225, 70, 60, 255))
+        dr.rectangle([6 * k, 14 * k, 42 * k, 19 * k], fill=(225, 70, 60, 255))
+        for x in (14, 34):
+            rr((x - 2, 4, x + 2, 12), 2, (110, 115, 128, 255))
+        for i in range(9):
+            cx, cy = 13 + (i % 3) * 11, 24 + (i // 3) * 6.5
+            rr((cx - 3, cy - 2, cx + 3, cy + 2), 1, (90, 140, 220, 255) if i == 4 else (200, 204, 214, 255),
+               outline=(0, 0, 0, 0))
+    elif kind == "media":
+        rr((4, 9, 44, 39), 6, (40, 46, 64, 255) if style == "aqua" else (50, 70, 140, 255))
+        dr.polygon([(19 * k, 15 * k), (19 * k, 33 * k), (34 * k, 24 * k)], fill=(255, 255, 255, 255))
+    elif kind == "weather":
+        el((6, 6, 28, 28), (255, 200, 50, 255))
+        cloud = (245, 247, 252, 255) if style == "aqua" else (235, 240, 250, 255)
+        el((14, 20, 32, 38), cloud)
+        el((24, 15, 44, 37), cloud)
+        rr((10, 28, 44, 41), 6.5, cloud)
+    elif kind == "bedtime":
+        el((7, 6, 41, 40), (255, 222, 120, 255))
+        # Cut the crescent: a transparent disc (ImageDraw replaces, no blend).
+        dr.ellipse([16 * k, 0 * k, 48 * k, 32 * k], fill=(0, 0, 0, 0))
+        for x, y in ((38, 31), (43, 22), (32, 41)):
+            el((x - 2, y - 2, x + 2, y + 2), (255, 236, 160, 255), outline=(0, 0, 0, 0))
+    elif kind == "emotes":
+        el((5, 5, 43, 43), (255, 205, 70, 255))
+        el((15, 16, 20, 23), (60, 40, 20, 255), outline=(0, 0, 0, 0))
+        el((28, 16, 33, 23), (60, 40, 20, 255), outline=(0, 0, 0, 0))
+        dr.chord([13 * k, 20 * k, 35 * k, 37 * k], 0, 180, fill=(170, 50, 40, 255))
+    elif kind == "photobooth":
+        rr((4, 13, 44, 41), 6, (70, 76, 92, 255) if style == "aqua" else (90, 95, 115, 255))
+        rr((14, 8, 26, 15), 2, (70, 76, 92, 255) if style == "aqua" else (90, 95, 115, 255))
+        el((14, 17, 34, 37), (215, 222, 235, 255))
+        el((18, 21, 30, 33), (40, 70, 130, 255), outline=(0, 0, 0, 0))
+        el((21, 23, 25, 27), (220, 235, 255, 255), outline=(0, 0, 0, 0))
+        el((36, 17, 40, 21), (255, 120, 150, 255), outline=(0, 0, 0, 0))
+    elif kind == "nfc":
+        rr((7, 9, 41, 39), 5, (240, 150, 60, 255))
+        for i, r in enumerate((5, 9.5, 14)):
+            dr.arc([(17 - r) * k, (24 - r) * k, (17 + r) * k, (24 + r) * k], -50, 50, fill=(255, 255, 255, 255),
+                   width=int(2.2 * k))
+        el((15, 22, 19, 26), (255, 255, 255, 255), outline=(0, 0, 0, 0))
     im = down(im, d, d)
     if style == "aqua":
         # Gloss: a soft white sheen over the top half, inside the shape.
@@ -384,7 +447,9 @@ def icon(kind, d, style):
     return im
 
 
-ICONS = ["server", "glance", "head", "leds", "settings", "problems"]
+ICONS = ["server", "glance", "head", "leds", "settings", "problems",
+         # Roombot's apps
+         "clock", "lights", "calendar", "media", "weather", "bedtime", "emotes", "photobooth", "nfc"]
 
 
 def main(out_dir, fonts_dir):

@@ -51,6 +51,25 @@ struct Hooks {
     // false if `app` isn't one (the core then tries its own and the
     // launcher's apps by id).
     bool (*open)(const std::string& app, const std::string& page) = nullptr;
+
+    // ---- what the tier is doing, for the core's own behaviour ----
+    // Something is going on (media playing, an alarm ringing): it doesn't
+    // fall asleep (inner life).
+    bool (*busy)() = nullptr;
+    // The tier is driving the backlight (a night clock, a ringing alarm):
+    // auto brightness leaves it alone.
+    bool (*owns_backlight)() = nullptr;
+    // Keep the screen from sleeping (a video playing, the night clock).
+    bool (*keep_awake)() = nullptr;
+    // A double knock on the body; true = the tier took it (snooze).
+    bool (*knock)() = nullptr;
+    // The Alive glow goes quieter (watching / listening along).
+    bool (*quiet_glow)() = nullptr;
+    // A right-half swipe on the face: back to what's going on (the player);
+    // false = the core's (the last app, else the apps).
+    bool (*resume)() = nullptr;
+    // A pat opened the listen gate (Roombot: pause the music for the talk).
+    void (*listen_opened)() = nullptr;
 };
 
 const Hooks& get();
@@ -61,5 +80,9 @@ namespace stackchan::app {
 
 // Boots the robot and runs demo_loop forever. Call it from app_main().
 [[noreturn]] void run(const tier::Hooks& hooks);
+
+// When the screen was last touched (ms since boot; 0 = not yet), for a
+// tier's idle behaviour (Roombot's ambient night clock).
+std::uint32_t last_touch_ms();
 
 } // namespace stackchan::app

@@ -402,7 +402,30 @@ public:
         clock(cv, v);
         hits.admin = admin_chip(cv, v);
         if (v.boot_hint && !v.balloon) boot_hint(cv);
-        else if (!v.balloon) strip = stats_strip(cv, v);
+        else if (!v.balloon) strip = v.stats ? stats_strip(cv, v) : line_strip(cv, v);
+    }
+
+    static Rect line_strip(Canvas& cv, const HudView& v)
+    {
+        if (v.line.empty()) return {};
+        constexpr int kStripH = 28, kTextMax = 206;
+        const bool glyph = v.line_icon != HudView::LineIcon::None;
+        cv.setFont(&fonts::Font2);
+        cv.setTextSize(1);
+        const std::string text = fit(cv, v.line, kTextMax);
+        const int pad = glyph ? 32 : 14;
+        const int w = pad + cv.textWidth(text.c_str()) + 14;
+        const int x0 = cv.width() / 2 - w / 2, y0 = cv.height() - kStripH - 6, cy = y0 + kStripH / 2;
+        const Rgb accent = v.line_icon == HudView::LineIcon::Paused    ? Rgb{235, 200, 90}
+                           : v.line_icon == HudView::LineIcon::Playing ? Rgb{90, 160, 240}
+                                                                       : Rgb{80, 86, 98};
+        cv.begin_group(x0, y0, w, kStripH);
+        cv.fillRoundRect(x0, y0, w, kStripH, kStripH / 2, cv.color565(20, 22, 28));
+        cv.drawRoundRect(x0, y0, w, kStripH, kStripH / 2, c565(cv, accent));
+        if (glyph) line_glyph(cv, v.line_icon, x0 + 18, cy, accent);
+        put(cv, &fonts::Font2, text.c_str(), x0 + pad, cy, Rgb{225, 228, 235});
+        cv.end_group();
+        return {x0, y0, w, kStripH};
     }
 
     static constexpr int kChipY = 4, kChipH = 18, kDotR = 4;

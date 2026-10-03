@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "app_launcher.hpp"
+#include "tier.hpp"
 
 #include "screens.hpp"
 #include "quick_panel.hpp"
@@ -163,8 +164,11 @@ void handle_swipe(int dir)
 
 void open_by_swipe(int start_x)
 {
+    const auto& t = tier::get();
     if (start_x < kW / 2) {
         open();
+    } else if (t.resume != nullptr && t.resume()) {
+        // the tier's (Roombot: the player)
     } else if (!screens::reopen_last()) {
         open(); // nothing opened yet this boot
     }

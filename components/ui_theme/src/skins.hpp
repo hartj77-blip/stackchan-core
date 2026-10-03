@@ -36,4 +36,8 @@ inline Rgb hex(std::uint32_t v)
 void put(Canvas& cv, const lgfx::IFont* f, const char* s, int x, int y, Rgb c,
          lgfx::textdatum_t datum = lgfx::textdatum_t::middle_left);
 
+// The strip line's glyph, about 12 x 16 around (cx, cy): a quaver while
+// playing, two bars when paused, nothing for None.
+void line_glyph(Canvas& cv, HudView::LineIcon icon, int cx, int cy, Rgb c);
+
 } // namespace stackchan::ui::detail

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "senses.hpp"
+#include "tier.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -187,6 +188,7 @@ void on_double_knock()
 {
     g_state->screen_wake.store(true); // someone is here: light a sleeping screen
     ESP_LOGI(kTag, "double knock");
+    if (const auto& t = tier::get(); t.knock != nullptr && t.knock()) return; // e.g. snooze a ringing alarm
     life::note(life::Event::Touch);
 }
 
@@ -380,10 +382,12 @@ void tick_backlight(std::uint32_t now)
         g.applied_level = -1;
         return;
     }
-    // A hand-set level wins for a while.
+    // A hand-set level wins for a while, and the tier may own the backlight
+    // (a night clock, a ringing alarm).
     const std::uint32_t manual = g_manual_ms.load();
     const bool held = manual != 0 && now - manual < kManualHoldMs;
-    if (held) {
+    const auto& t = tier::get();
+    if (held || (t.owns_backlight != nullptr && t.owns_backlight())) {
         g.applied_level = -1;
         return;
     }

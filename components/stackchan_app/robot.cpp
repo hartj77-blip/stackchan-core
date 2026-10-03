@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -84,6 +85,8 @@ constexpr bool kLedTaskDisabledForDebug = false;
 
 // The firmware tier's hooks (set once by run()).
 stackchan::app::tier::Hooks g_tier;
+// When the screen was last touched (stackchan::app::last_touch_ms()).
+std::atomic<std::uint32_t> g_last_touch_ms{0};
 
 // Heap-allocate so the task argument outlives app_main's scope (the tasks run forever).
 stackchan::app::SharedState* g_state = nullptr;
@@ -339,7 +342,10 @@ void demo_loop(const std::string& jtts_config_json, bool has_battery, bool conve
     std::uint32_t pat_start_ms = 0;
     // A pat / pet: open the assistant's listen gate (the conversation task
     // does the cues).
-    const auto request_listen = [] { (void)g_state->request_listen(); };
+    const auto request_listen = [] {
+        if (!g_state->request_listen()) return;
+        if (g_tier.listen_opened != nullptr) g_tier.listen_opened(); // Roombot: pause the music
+    };
 
     // Set true by the (render-task) completion callback so demo_loop knows
     // the previous balloon finished. Atomics keep it thread-safe.
@@ -363,6 +369,13 @@ void demo_loop(const std::string& jtts_config_json, bool has_battery, bool conve
         M5.update();
 
         const std::uint32_t now_ms = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
+
+        // A component owns the internal I2C bus for a moment (camera sensor
+        // setup): stay off it.
+        if (g_state->i2c_quiet.load(std::memory_order_relaxed)) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
 
         // Battery: sample the INA226 every few seconds and fan the result out to
         // the device UI (SharedState) + the BLE / Wi-Fi settings services.
@@ -397,9 +410,11 @@ void demo_loop(const std::string& jtts_config_json, bool has_battery, bool conve
             const bool touched = M5.Touch.getDetail().isPressed();
             const auto st = g_state->conversation_status.load(std::memory_order_relaxed);
             const bool busy = st == app::ConvStatus::Thinking || st == app::ConvStatus::Speaking ||
-                              (st == app::ConvStatus::Listening && !g_state->listen_always.load());
+                              (st == app::ConvStatus::Listening && !g_state->listen_always.load()) ||
+                              (g_tier.keep_awake != nullptr && g_tier.keep_awake()); // a video, the night clock
             const bool woken = g_state->screen_wake.exchange(false, std::memory_order_relaxed);
             if (touched || busy || woken) screen_active_ms = now_ms;
+            if (touched) g_last_touch_ms.store(now_ms, std::memory_order_relaxed);
             const std::uint32_t sleep_min = g_state->screen_sleep_min.load(std::memory_order_relaxed);
             if (!screen_asleep) {
                 if (sleep_min != 0 && now_ms - screen_active_ms > sleep_min * 60'000u) {
@@ -870,6 +885,11 @@ const Hooks& get()
 }
 
 } // namespace stackchan::app::tier
+
+std::uint32_t stackchan::app::last_touch_ms()
+{
+    return g_last_touch_ms.load(std::memory_order_relaxed);
+}
 
 void stackchan::app::run(const tier::Hooks& hooks)
 {

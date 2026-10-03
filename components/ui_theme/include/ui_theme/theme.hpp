@@ -171,6 +171,11 @@ struct HudView {
     Level level = Level::Unknown;
     int cpu = -1, temp = -1, disk = -1;
     bool listening = false; // the listen window is open
+    // The tier's own line for the strip when there are no server stats
+    // (Roombot: what's playing, else the weather). Tapping it is a strip tap.
+    enum class LineIcon : std::uint8_t { None, Playing, Paused };
+    std::string line;
+    LineIcon line_icon = LineIcon::None;
 };
 
 // Where the HUD drew things a finger can use (w = 0: not shown).

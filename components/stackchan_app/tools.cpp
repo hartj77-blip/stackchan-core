@@ -286,21 +286,30 @@ std::vector<conv::ToolDefinition> definitions()
         tool("set_volume", "Set your voice volume in percent.",
              R"({"type":"object","properties":{"voice":{"type":"integer","minimum":0,"maximum":100}},"required":["voice"]})"),
     };
+    // A tier's tool with a core tool's name replaces it (Roombot's set_volume
+    // also has the media volume).
+    std::vector<conv::ToolDefinition> tier_defs;
     for (const Set& s : g_sets) {
         if (s.definitions == nullptr) continue;
-        for (auto& t : s.definitions()) out.push_back(std::move(t));
+        for (auto& t : s.definitions()) tier_defs.push_back(std::move(t));
     }
+    std::erase_if(out, [&](const conv::ToolDefinition& c) {
+        return std::any_of(tier_defs.begin(), tier_defs.end(), [&](const auto& t) { return t.name == c.name; });
+    });
+    for (auto& t : tier_defs) out.push_back(std::move(t));
     return out;
 }
 
 std::optional<std::string> dispatch(const std::string& name, const std::string& args_json,
                                     std::function<void()>& after_reply)
 {
-    std::optional<std::string> out = body_dispatch(name, args_json, after_reply);
+    // The tier's first: it may replace a core tool.
+    std::optional<std::string> out;
     for (const Set& s : g_sets) {
         if (out) break;
         if (s.dispatch != nullptr) out = s.dispatch(name, args_json, after_reply);
     }
+    if (!out) out = body_dispatch(name, args_json, after_reply);
     if (out) ESP_LOGI(kTag, "%s -> %s", name.c_str(), out->c_str());
     return out;
 }

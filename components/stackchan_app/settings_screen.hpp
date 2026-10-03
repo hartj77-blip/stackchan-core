@@ -3,9 +3,14 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
+
+#include <config_service/config_store.hpp>
 
 #include "shared_state.hpp"
 
@@ -18,6 +23,79 @@
 namespace stackchan::app::settings {
 
 enum class Section { Home, Assistant, Head, Connections, Display, Sound, About };
+
+// ---- the row model (also for a tier's own rows and pages) ----
+
+struct Page;
+
+struct Row {
+    enum class Kind { Toggle, Choice, Slider, Buttons, Link, Info } kind;
+    std::string label;
+    std::function<std::string()> sub;  // second line (Toggle/Link/Info) or value
+    std::function<int()> get;           // Toggle 0/1, Choice index, Slider 0..100
+    std::function<void(int)> set;       // Toggle/Choice/Slider value, Buttons index, Link: run
+    std::vector<const char*> options;   // Choice / Buttons labels
+    Page* link = nullptr;               // Link: open this page (else run set(0))
+    std::function<void(int)> commit;    // Slider: on release (save); set() runs live while dragging
+};
+
+struct Page {
+    std::string title;
+    std::vector<Row> rows;
+    bool tiles = false;                 // home: rows as 2-column tiles
+    std::uint32_t refresh_ms = 1000;    // live values (0 = only on change)
+    std::uint32_t idle_close_ms = 60000;
+    bool range_mode = false;            // head limp (hand-positioned) while on top
+    std::function<void()> on_enter;     // when navigated to
+};
+
+inline Row toggle(std::string label, std::function<bool()> get, std::function<void(bool)> set,
+           std::function<std::string()> sub = {})
+{
+    return Row{Row::Kind::Toggle, std::move(label), std::move(sub), [get] { return get() ? 1 : 0; },
+               [set](int v) { set(v != 0); }, {}, nullptr};
+}
+inline Row info(std::string label, std::function<std::string()> value)
+{
+    return Row{Row::Kind::Info, std::move(label), std::move(value), {}, {}, {}, nullptr};
+}
+inline Row link(std::string label, Page* page, std::function<std::string()> sub = {})
+{
+    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, {}, {}, page};
+}
+inline Row action(std::string label, std::function<void()> run, std::function<std::string()> sub = {})
+{
+    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, [run](int) { run(); }, {}, nullptr};
+}
+// Percent slider: set() while the finger moves, commit() once on release.
+inline Row slider(std::string label, std::function<int()> get, std::function<void(int)> set, std::function<void(int)> commit)
+{
+    Row r{Row::Kind::Slider, std::move(label), {}, std::move(get), std::move(set), {}, nullptr};
+    r.commit = std::move(commit);
+    return r;
+}
+
+// Percent <-> 0..255 levels, as the sliders use them.
+inline int pct_of(int level) { return (level * 100 + 127) / 255; }
+inline int level_of(int pct) { return std::clamp(pct, 0, 100) * 255 / 100; }
+
+// Load, change, save: the whole config is one NVS record set. Internal-RAM
+// stacks only (demo_loop, httpd); elsewhere hand it to save_later().
+template <typename F>
+void save_cfg(F&& change)
+{
+    auto cfg = config::store::load();
+    change(cfg);
+    (void)config::store::save(cfg);
+}
+
+// A tier adds its settings by appending rows to these pages (at its init,
+// after the core built them), or by linking a Page of its own from one.
+Page& page(Section s); // Home = the tiles
+Row* find_row(Page& p, const std::string& label); // e.g. to change a tile's subtitle
+// Opens a tier's page on its own; over_app: back returns to the app under it.
+void open_page(Page& p, bool over_app = false);
+
 
 void init(SharedState& state);
 // demo_loop: runs the saves handed to save_later().

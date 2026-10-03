@@ -547,7 +547,21 @@ public:
             cv.end_group();
             hits.admin = {gx - 10, gy - 6, gw + 20, 40};
         }
-        if (v.balloon || !v.stats) return;
+        if (v.balloon) return;
+        if (!v.stats) {
+            if (v.line.empty()) return;
+            constexpr int dx = 50, dy = 200, dw = 220, dh = 34;
+            const bool glyph = v.line_icon != HudView::LineIcon::None;
+            cv.begin_group(dx, dy, dw, dh);
+            blit3(cv, "aqua_capsule_clear", dx, dy + 5, dw);
+            if (glyph) line_glyph(cv, v.line_icon, dx + 20, dy + 17, kText);
+            cv.setFont(kAquaB15);
+            const int tx = dx + (glyph ? 34 : 14);
+            put(cv, kAquaB15, fit(cv, v.line, dx + dw - 14 - tx).c_str(), tx, dy + 17, kText);
+            cv.end_group();
+            hits.strip = {dx, dy - 6, dw, dh + 6};
+            return;
+        }
         constexpr int dx = 50, dy = 200, dw = 220, dh = 34;
         cv.begin_group(dx, dy, dw, dh);
         blit3(cv, "aqua_capsule_clear", dx, dy + 5, dw);
