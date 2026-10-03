@@ -53,6 +53,7 @@
 #include "led_screen.hpp"
 #include "render_task.hpp"
 #include "screens.hpp"
+#include "log_ring.hpp"
 #include "tier.hpp"
 #include "tools.hpp"
 #include "worker.hpp"
@@ -583,6 +584,15 @@ esp_err_t h_diag(httpd_req_t* req)
     return send_json(req, r);
 }
 
+// GET /api/<tier>/log - the recent ESP_LOG output (text), for when no USB
+// cable is on the robot.
+esp_err_t h_log(httpd_req_t* req)
+{
+    const std::string t = log_ring::text();
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    return httpd_resp_send(req, t.data(), static_cast<ssize_t>(t.size()));
+}
+
 // GET /api/<tier>/screenshot.bmp — the current frame as a 24-bit BMP.
 esp_err_t h_screenshot(httpd_req_t* req)
 {
@@ -674,7 +684,7 @@ void register_routes(httpd_handle_t server)
         {"listen", HTTP_POST, h_listen},     {"balloon", HTTP_POST, h_balloon},
         {"status", HTTP_GET, h_status},      {"diag", HTTP_GET, h_diag},
         {"bluetooth", HTTP_POST, h_bluetooth}, {"tool", HTTP_POST, h_tool},
-        {"screenshot.bmp", HTTP_GET, h_screenshot},
+        {"screenshot.bmp", HTTP_GET, h_screenshot}, {"log", HTTP_GET, h_log},
     };
     // httpd keeps the uri pointer: the full paths live here for good.
     static std::deque<std::string> uris;

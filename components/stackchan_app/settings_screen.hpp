@@ -53,24 +53,24 @@ inline Row toggle(std::string label, std::function<bool()> get, std::function<vo
            std::function<std::string()> sub = {})
 {
     return Row{Row::Kind::Toggle, std::move(label), std::move(sub), [get] { return get() ? 1 : 0; },
-               [set](int v) { set(v != 0); }, {}, nullptr};
+               [set](int v) { set(v != 0); }, {}, nullptr, {}};
 }
 inline Row info(std::string label, std::function<std::string()> value)
 {
-    return Row{Row::Kind::Info, std::move(label), std::move(value), {}, {}, {}, nullptr};
+    return Row{Row::Kind::Info, std::move(label), std::move(value), {}, {}, {}, nullptr, {}};
 }
 inline Row link(std::string label, Page* page, std::function<std::string()> sub = {})
 {
-    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, {}, {}, page};
+    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, {}, {}, page, {}};
 }
 inline Row action(std::string label, std::function<void()> run, std::function<std::string()> sub = {})
 {
-    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, [run](int) { run(); }, {}, nullptr};
+    return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, [run](int) { run(); }, {}, nullptr, {}};
 }
 // Percent slider: set() while the finger moves, commit() once on release.
 inline Row slider(std::string label, std::function<int()> get, std::function<void(int)> set, std::function<void(int)> commit)
 {
-    Row r{Row::Kind::Slider, std::move(label), {}, std::move(get), std::move(set), {}, nullptr};
+    Row r{Row::Kind::Slider, std::move(label), {}, std::move(get), std::move(set), {}, nullptr, {}};
     r.commit = std::move(commit);
     return r;
 }

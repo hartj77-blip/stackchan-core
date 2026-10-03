@@ -19,6 +19,7 @@ idf_component_register(
         "led_screen.cpp"
         "led_task.cpp"
         "life.cpp"
+        "log_ring.cpp"
         "nfc_reader.cpp"
         "quick_panel.cpp"
         "remote.cpp"

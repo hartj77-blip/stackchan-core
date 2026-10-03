@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "photobooth_screen.hpp"
+#include "ui_theme/theme.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -299,7 +300,7 @@ public:
             if (const char* n = notice_.load(); n != nullptr && now - notice_ms_.load() < 3000) {
                 notice_box(cv, n);
             } else {
-                cv.setFont(&fonts::Font2);
+                cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
                 cv.setTextSize(1);
                 cv.setTextDatum(lgfx::textdatum_t::middle_right);
                 cv.setTextColor(rgb(250, 250, 250));
@@ -646,7 +647,7 @@ private:
 
         std::lock_guard lock{g_mutex};
         if (!g_packs_loaded || g_packs.empty()) {
-            cv.setFont(&fonts::Font2);
+            cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
             cv.setTextSize(1);
             cv.setTextDatum(lgfx::textdatum_t::middle_center);
             cv.setTextColor(rgb(200, 200, 210));
@@ -891,7 +892,7 @@ public:
         if (pages > 1) {
             char p[40];
             std::snprintf(p, sizeof(p), "%d / %d  (swipe)", page_ + 1, pages);
-            cv.setFont(&fonts::Font2);
+            cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
             cv.setTextSize(1);
             cv.setTextDatum(lgfx::textdatum_t::bottom_center);
             cv.setTextColor(rgb(150, 155, 170));

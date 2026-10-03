@@ -37,6 +37,7 @@
 #include "quick_panel.hpp"
 #include "settings_screen.hpp"
 #include "head_screen.hpp"
+#include "log_ring.hpp"
 #include "remote.hpp"
 #include "tier.hpp"
 #include "tools.hpp"
@@ -900,6 +901,7 @@ const std::array<std::int16_t*, stackchan::app::kConversationSegmentBuffers>& st
 
 void stackchan::app::run(const tier::Hooks& hooks)
 {
+    stackchan::app::log_ring::init(); // keep the log for GET /api/<tier>/log
     g_tier = hooks;
     stackchan::ui::set_product(hooks.title, hooks.name); // title bars, Terminal's prompt
     // Surface why we (re)booted. After an unexpected reboot this pins the cause
