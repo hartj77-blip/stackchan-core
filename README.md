@@ -29,7 +29,8 @@ on the CoreS3 doesn't allow one image with everything).
 | `jtts` | Built-in robotic voice |
 | `flash_assets` | Memory-maps read-only blobs from the `assets` partition |
 | `ui_theme` | UI themes: Default, Aqua, Luna, Terminal (`ui::Skin`) |
-| `stackchan_app` | The robot itself: boot (`stackchan::app::run`), face HUD, screens framework, settings, quick panel, launcher, head, LEDs, inner life, senses, Gemini conversation + body tools, the worker, the remote API |
+| `stackchan_app` | The robot itself: boot (`stackchan::app::run`), face HUD, screens framework, settings, quick panel, launcher, head, LEDs, inner life, senses, Gemini conversation + body tools, the worker, the remote API, the remote log |
+| `stackchan_photo` | Opt-in: the camera (GC0308), microSD and the photo booth (`photo::init`); see its README for the sdkconfig lines. Server Bot excludes it |
 | `M5Unit-NFC`, `M5UnitUnified`, `M5Utility`, `M5HAL` | Vendored M5 NFC stack (ST25R3916) |
 | `M5Unified`, `M5GFX`, `tl_expected` | Upstream submodules |
 
@@ -77,13 +78,23 @@ What a tier can plug in:
 
 | Hook | Where |
 |---|---|
-| Apps, desktop / start-menu places | `launcher::register_app`, `register_place` |
-| Assistant tools + instructions | `tools::add` (`tools.hpp`) |
+| Apps, desktop / start-menu places | `launcher::register_app`, `register_place` (give each an `icon`: the art has server, glance, head, leds, settings, problems, clock, lights, calendar, media, weather, bedtime, emotes, photobooth, nfc) |
+| Assistant tools + instructions | `tools::add` (`tools.hpp`); a tool named like a core one replaces it |
+| Settings rows and pages | `settings::page(Section)`, `find_row`, `open_page`, the Row builders (`settings_screen.hpp`) |
 | Its own LED effect (first tile in LEDs) | `led::set_tier_effect` (`led_fx.hpp`) |
 | Remote routes, status fields | `remote::add_route`, `set_status_extra` |
-| HUD stats strip + countdown chip | `Hooks::hud`, `chip_active`, `chip_tap`, `strip_tap` |
+| HUD strip (server stats, or a line: now playing, weather) + countdown chip | `Hooks::hud` (`HudView::line`), `chip_active`, `chip_tap`, `strip_tap` |
+| Name in title bars / Terminal prompt | `Hooks::title`, `Hooks::name` |
 | Per-frame work, quiet hours | `Hooks::tick`, `Hooks::quiet` |
+| What the tier is doing | `Hooks::busy`, `owns_backlight`, `keep_awake`, `knock`, `quiet_glow`, `resume`, `listen_opened` |
 | Blocking jobs (HTTP...) | `worker::submit` |
+| Borrow the speaker ring (media playback) | `app::speaker_buffers()`, under `audio_owner` |
+| Idle behaviour | `app::last_touch_ms()` |
+
+The tiers today: Gemini (`~/stackchan-gemini`, base: the core + the photo
+booth), Roombot (`~/stackchan-roombot`, mid: the bedroom apps and a PC hub)
+and Server Bot (`~/stackchan-serverbot/firmware`, top: the desk). The same
+robot swaps between them over Wi-Fi (`script/ota_wifi.py` in each).
 
 ## License
 

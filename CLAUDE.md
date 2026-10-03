@@ -126,6 +126,42 @@ steady ~130-140, low-water ~121 KB, DMA-largest 35-45 KB. Bluetooth costs
 (6 KB, managed component has no caps option) and speaker DMA 16 → 8 buffers
 (jitter margin, untested by ear).
 
+## Testing without USB
+
+- `GET /api/<tier>/log`: the last 24 KB of ESP_LOG output (`log_ring`,
+  PSRAM). Use it before guessing; the robot usually has no cable.
+- `GET /api/<tier>/diag`: heap, every task's stack, reset reason, the last
+  tool calls. Reset reason 6 = task watchdog; a crash before
+  `esp_ota_mark_app_valid_cancel_rollback` (first lines of `run()`) makes
+  the bootloader roll back to the other slot, so check which tier answers.
+- Tiers: Gemini and Roombot have no remote token by default; Server Bot's
+  routes need its desk token.
+
+## The internal I2C bus
+
+Touch, the power chip, the PY32 (LEDs, servo power), the LTR-553, the IMU,
+the Si12T, the NFC reader, the audio codec and the camera's SCCB all share
+it. lgfx's `m5::In_I2C` and the IDF i2c_master driver (the camera) don't
+lock each other: while `SharedState::i2c_quiet` is set (camera setup),
+**nothing may touch the bus**. demo_loop checks it first thing, *before*
+`M5.update()` (2026-10-03: checking after it broke the camera); the LED
+task skips `show()`; Roombot's NFC poll skips. A new periodic I2C user
+must check it too.
+
+## The photo component (`components/stackchan_photo`)
+
+Opt-in (`photo::init`): the camera, microSD and the photo booth, plus
+`/api/<tier>/sd` and `camera.raw`. A tier using it adds the camera / FATFS
+lines from its README to `sdkconfig.defaults.cores3`; Server Bot excludes it
+(`EXCLUDE_COMPONENTS`). The camera needs DMA-largest >= 20 KB to start.
+
+## Theme art
+
+`tools/theme_art/art.py` draws every skin piece and icon from scratch;
+`pack_art.py` writes `components/ui_theme/art/theme_art.cpp`. Regenerating
+is byte-for-byte reproducible (fonts from `fetch_fonts.sh`), so a new icon
+is: add its `kind` to `icon()` and `ICONS`, run both, check a contact sheet.
+
 ## The robot app (`components/stackchan_app`)
 
 Each tier's `app_main` calls `stackchan::app::run(hooks)` (`tier.hpp`); the hooks and registries are
