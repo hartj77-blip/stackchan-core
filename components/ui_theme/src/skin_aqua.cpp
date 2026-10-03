@@ -81,7 +81,7 @@ public:
     Rect back_hit() const override { return back_; }
     Rect action_hit() const override { return action_; }
     Rgb face_fg() const override { return hex(0x1A1A1A); }
-    Rgb face_bg() const override { return g_ ? hex(0xD9DCE0) : hex(0xEEEEEE); }
+    Rgb face_bg() const override { return hex(0x000000); } // the orb glows on black
     bool draws_battery() const override { return true; }
 
     Rgb ink(Ink i) const override
@@ -215,6 +215,9 @@ public:
         if (h >= 34) aqua::bevel_button(cv, Rect{x, y, w, h}, label, primary, g_);
         else gel(cv, x, y + (h - 24) / 2, w, label, primary, kAquaB15);
     }
+
+    bool face(Canvas& cv, const FaceView& v) const override { return orb_face(cv, v); }
+    bool level(Canvas& cv, bool light, int pct) const override { return aqua::level(*this, cv, light, pct); }
 
     // ---- app screens (aqua_apps.cpp) ----
     void tile(Canvas& cv, Rect r, const TileSpec& t) const override { aqua::tile(*this, cv, r, t, g_); }

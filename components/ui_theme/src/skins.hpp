@@ -47,6 +47,10 @@ void luna_xp_icon(Canvas& cv, int cx, int cy, Level l);
 // "IMG_20260928_185403.jpg" -> "Sep 28 6:54 PM" (else the name without ".jpg").
 std::string photo_caption(const std::string& name);
 
+// The themes' own characters (faces.cpp).
+bool paperclip_face(Canvas& cv, const FaceView& v); // WinXP
+bool orb_face(Canvas& cv, const FaceView& v);       // Mac
+
 // Shared by the skins' app screens (skin_common.cpp).
 void thick(Canvas& cv, int x0, int y0, int x1, int y1, int t, std::uint16_t col);
 std::string fmt_time(std::uint32_t ms);
@@ -71,10 +75,12 @@ void spoke(Canvas& cv, int cx, int cy, float a, float r0, float r1, float half_w
     void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits);
 namespace luna {
 STACKCHAN_APP_SCREENS
+bool level(const Skin& s, Canvas& cv, bool light, int pct);
 }
 namespace aqua { // g: Graphite
 void tile(const Skin& s, Canvas& cv, Rect r, const TileSpec& t, bool g);
 void bevel_button(Canvas& cv, Rect r, const char* label, bool primary, bool g);
+bool level(const Skin& s, Canvas& cv, bool light, int pct);
 void list_row(const Skin& s, Canvas& cv, Rect r, const ListRowSpec& row, bool g);
 void toolbar(const Skin& s, Canvas& cv, Rect r, bool g);
 void notice(const Skin& s, Canvas& cv, const char* text, bool g);
@@ -87,6 +93,7 @@ namespace term {
 STACKCHAN_APP_SCREENS
 void glyph(Canvas& cv, Glyph g, int cx, int cy, int size, Rgb c);
 void picture(Canvas& cv, Rect r);
+bool level(const Skin& s, Canvas& cv, bool light, int pct);
 }
 #undef STACKCHAN_APP_SCREENS
 
@@ -99,6 +106,7 @@ void picture(Canvas& cv, Rect r);
     void player(Canvas& cv, const PlayerView& v, PlayerHits& h) const override { ns::player(*this, cv, v, h); }    \
     void clock(Canvas& cv, const ClockView& v, ClockHits& h) const override { ns::clock(*this, cv, v, h); }        \
     void camera(Canvas& cv, const CameraView& v, CameraHits& h) const override { ns::camera(*this, cv, v, h); }    \
-    void gallery(Canvas& cv, const GalleryView& v, GalleryHits& h) const override { ns::gallery(*this, cv, v, h); }
+    void gallery(Canvas& cv, const GalleryView& v, GalleryHits& h) const override { ns::gallery(*this, cv, v, h); } \
+    bool level(Canvas& cv, bool light, int pct) const override { return ns::level(*this, cv, light, pct); }
 
 } // namespace stackchan::ui::detail

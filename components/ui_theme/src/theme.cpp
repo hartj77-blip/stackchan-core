@@ -24,8 +24,8 @@ const char* theme_name(ThemeId id)
 {
     switch (id) {
     case ThemeId::Default: return "Default";
-    case ThemeId::Aqua: return "Aqua";
-    case ThemeId::Luna: return "Luna";
+    case ThemeId::Aqua: return "Mac";
+    case ThemeId::Luna: return "WinXP";
     case ThemeId::Terminal: return "Terminal";
     }
     return "Default";

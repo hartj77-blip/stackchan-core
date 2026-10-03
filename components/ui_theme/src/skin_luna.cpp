@@ -127,6 +127,7 @@ public:
     }
 
     STACKCHAN_APP_OVERRIDES(luna)
+    bool face(Canvas& cv, const FaceView& v) const override { return paperclip_face(cv, v); }
 
     // ---- widgets ----
 

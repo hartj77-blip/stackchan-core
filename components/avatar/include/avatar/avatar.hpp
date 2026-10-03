@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -63,6 +64,12 @@ public:
     // left in place and an ESP_LOG error describes the decode error. The buffer
     // is copied internally so the caller may free `bytes` immediately.
     bool load_face_bytecode(std::span<const std::uint8_t> bytes);
+    // A face drawn some other way (a theme's own character): called after
+    // begin_frame each tick with the animators' state; returning true skips
+    // the bytecode face (the balloon still draws on top). Empty = none.
+    using FacePainter = std::function<bool(RichCanvas&, const DrawContext&)>;
+    void set_face_painter(FacePainter painter);
+
     // Revert to the firmware-embedded default face. Always succeeds (the
     // default bytecode is validated at link time).
     void reset_face_bytecode() noexcept;

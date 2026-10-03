@@ -44,7 +44,9 @@ public:
         }
         canvas.begin_frame(context_.palette.background);
 
-        if (bytecode_ok_) {
+        if (painter_ && painter_(canvas, context_)) {
+            // the painter drew the face
+        } else if (bytecode_ok_) {
             auto r = vm_.run(bytecode_, canvas, context_, tuning_);
             if (!r) {
                 ESP_LOGW(TAG, "vm.run failed: %s", avatar_vm::to_string(r.error()));
@@ -58,6 +60,7 @@ public:
     }
 
     DrawContext& context() noexcept { return context_; }
+    void set_painter(FacePainter p) { painter_ = std::move(p); }
     FaceTuning& tuning() noexcept { return tuning_; }
     void request_full_repaint() noexcept { full_repaint_pending_ = true; }
 
@@ -111,6 +114,7 @@ private:
     avatar_vm::Vm vm_{};
     bool bytecode_ok_ = false;
     bool full_repaint_pending_ = true;
+    FacePainter painter_;
 };
 
 Avatar::Avatar() : impl_{std::make_unique<Impl>()} {}
@@ -154,6 +158,11 @@ void Avatar::request_full_repaint() noexcept
 void Avatar::set_face_tuning(const FaceTuning& tuning) noexcept
 {
     impl_->set_face_tuning(tuning);
+}
+
+void Avatar::set_face_painter(FacePainter painter)
+{
+    impl_->set_painter(std::move(painter));
 }
 
 bool Avatar::load_face_bytecode(std::span<const std::uint8_t> bytes)

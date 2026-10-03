@@ -553,3 +553,22 @@ void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits,
 }
 
 } // namespace stackchan::ui::detail::aqua
+
+namespace stackchan::ui::detail::aqua {
+
+// The Mac's volume overlay: a dark rounded square mid-screen, the symbol,
+// sixteen segments.
+bool level(const Skin& s, Canvas& cv, bool light, int pct)
+{
+    constexpr int kS = 150, x = (kW - kS) / 2, y = 44;
+    cv.fillSmoothRoundRect(x, y, kS, kS, 22, c565(cv, hex(0x2A2A2C)));
+    cv.fillSmoothRoundRect(x + 1, y + 1, kS - 2, kS - 2, 21, c565(cv, hex(0x3A3A3D)));
+    s.glyph(cv, light ? Glyph::Sun : pct == 0 ? Glyph::Mute : Glyph::Speaker, kW / 2, y + 62, 64, kWhite, hex(0x3A3A3D));
+    const int n = (std::clamp(pct, 0, 100) * 16 + 50) / 100;
+    for (int i = 0; i < 16; ++i) {
+        cv.fillRect(x + 15 + i * 7, y + kS - 26, 5, 8, c565(cv, i < n ? kWhite : hex(0x1E1E20)));
+    }
+    return true;
+}
+
+} // namespace stackchan::ui::detail::aqua

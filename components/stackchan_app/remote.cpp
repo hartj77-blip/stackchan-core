@@ -158,7 +158,7 @@ esp_err_t h_coredump(httpd_req_t* req)
 #endif
 }
 
-// POST /api/<tier>/theme {"name": "default|aqua|luna|terminal", "dark": bool}
+// POST /api/<tier>/theme {"name": "default|mac|winxp|terminal", "dark": bool} (old names aqua / luna work too)
 // Live, not saved (Settings saves). "dark" forces Aqua's Graphite for a test.
 esp_err_t h_theme(httpd_req_t* req)
 {
@@ -169,6 +169,8 @@ esp_err_t h_theme(httpd_req_t* req)
     const bool has_dark = cJSON_IsBool(d), dark = cJSON_IsTrue(d);
     cJSON_Delete(root);
     for (auto& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (name == "aqua") name = "mac";
+    if (name == "luna" || name == "xp") name = "winxp";
     if (!name.empty()) {
         int id = -1;
         for (int i = 0; i < ui::kThemeCount; ++i) {

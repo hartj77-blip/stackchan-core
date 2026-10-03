@@ -484,3 +484,26 @@ void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits)
 }
 
 } // namespace stackchan::ui::detail::term
+
+namespace stackchan::ui::detail::term {
+
+// alsamixer's channel strip: a box, a column of blocks, the percentage.
+bool level(const Skin&, Canvas& cv, bool light, int pct)
+{
+    constexpr int kWw = 9 * kCw, kWh = 12 * kCh;
+    const int x = light ? cx(1) : cx(kCols - 10), y = cy(1) + 8;
+    cv.fillRect(x, y, kWw, kWh, c565(cv, kBg));
+    box_px(cv, x, y, kWw, kWh, kFg, light ? "scrn" : "pcm");
+    const int rows = 9, n = (std::clamp(pct, 0, 100) * rows + 50) / 100;
+    for (int i = 0; i < rows; ++i) {
+        const int ry = y + kWh - 40 - i * kCh;
+        const Rgb c = i < n ? (i >= 7 ? kRed : i >= 5 ? kAmber : kFg) : kFaint;
+        put(cv, kTerm16, "\xE2\x96\x88\xE2\x96\x88\xE2\x96\x88", x + kWw / 2, ry, c, lgfx::textdatum_t::middle_center);
+    }
+    char b[16];
+    std::snprintf(b, sizeof(b), "%d%%", pct);
+    put(cv, kTerm16, b, x + kWw / 2, y + kWh - 16, kTitle, lgfx::textdatum_t::middle_center);
+    return true;
+}
+
+} // namespace stackchan::ui::detail::term

@@ -114,6 +114,20 @@ void render_task_entry(void* arg)
     RichCanvas& canvas = *cv;
 
     avatar::Avatar avatar;
+    // A theme with its own character (WinXP's paperclip, Mac's orb) draws the
+    // face; the others leave it to the robot's face.
+    avatar.set_face_painter([state](RichCanvas& cv, const avatar::DrawContext& ctx) {
+        ui::FaceView v;
+        v.expression = static_cast<int>(ctx.expression);
+        v.gaze_x = ctx.gaze_horizontal;
+        v.gaze_y = ctx.gaze_vertical;
+        v.eye_open = ctx.eye_open_ratio;
+        v.mouth_open = ctx.mouth_open_ratio;
+        v.breath = ctx.breath;
+        v.now_ms = ctx.now_ms;
+        v.listening = state->conversation_status.load(std::memory_order_relaxed) == ConvStatus::Listening;
+        return ui::skin().face(cv, v);
+    });
 
     int last_expression = -1;
     std::uint32_t last_balloon_version = 0;

@@ -308,6 +308,18 @@ enum class Ink : std::uint8_t {
     Bg, Surface, Surface2, Border, Text, Dim, Accent, OnAccent, Ok, Warn, Crit, Unknown, Line0, Line1, Line2, Line3
 };
 
+// The face, for a theme with its own character (WinXP's paperclip, Mac's
+// orb). Mirrors the avatar's animators.
+struct FaceView {
+    int expression = 0; // avatar::Expression: Neutral, Happy, Sad, Angry, Doubt, Sleepy
+    float gaze_x = 0, gaze_y = 0; // -1..1
+    float eye_open = 1;           // 0 = blinking
+    float mouth_open = 0;         // 0..1 while speaking
+    float breath = 0;
+    bool listening = false;
+    std::uint32_t now_ms = 0;
+};
+
 // ---- the skin ----------------------------------------------------------------
 
 class Skin {
@@ -369,9 +381,16 @@ public:
     virtual void clock(Canvas& cv, const ClockView& v, ClockHits& hits) const;
     virtual void camera(Canvas& cv, const CameraView& v, CameraHits& hits) const;
     virtual void gallery(Canvas& cv, const GalleryView& v, GalleryHits& hits) const;
+    // The volume / brightness overlay while sliding on the player (light =
+    // brightness, else volume; pct 0..100). False: the screen draws its own.
+    virtual bool level(Canvas& /*cv*/, bool /*light*/, int /*pct*/) const { return false; }
     // After the screen pushed photos / covers into r: Terminal re-inks them in
     // phosphor. The others leave pictures alone.
     virtual void picture(Canvas& /*cv*/, Rect /*r*/) const {}
+
+    // Draw the whole face (background included) and return true, or false
+    // for the robot's own face (Default, Terminal).
+    virtual bool face(Canvas& /*cv*/, const FaceView& /*v*/) const { return false; }
 
     // A pass over the finished frame (Terminal's CRT); screens call it last.
     virtual void finish(Canvas& /*cv*/) const {}

@@ -88,8 +88,23 @@ int main(int argc, char** argv)
             save(cv, std::string(name) + "__" + themes[th]);
         };
 
+        auto character = [&](int expr, float mouth, bool listening, float eye) {
+            ui::FaceView fv;
+            fv.expression = expr;
+            fv.mouth_open = mouth;
+            fv.listening = listening;
+            fv.eye_open = eye;
+            fv.gaze_x = 0.4f;
+            fv.now_ms = 12345;
+            if (!s.face(cv, fv)) face(cv, s);
+        };
+        shot("17_face_happy_talking", [&] { character(1, 0.8f, false, 1); });
+        shot("18_face_angry", [&] { character(3, 0, false, 1); });
+        shot("19_face_sad_listening", [&] { character(2, 0, true, 1); });
+        shot("20_face_doubt", [&] { character(4, 0, false, 1); });
+        shot("21_face_sleepy_blink", [&] { character(5, 0, false, 0.1f); });
         shot("01_face", [&] {
-            face(cv, s);
+            character(0, 0, false, 1);
             ui::HudView hv;
             hv.status = "PAT TO TALK";
             std::snprintf(hv.clock, sizeof(hv.clock), "4:53");
@@ -183,6 +198,10 @@ int main(int argc, char** argv)
             s.player(cv, v, h);
         };
         shot("06_player", [&] { player(true, false, false); });
+        shot("22_level", [&] {
+            player(false, false, false);
+            if (!s.level(cv, false, 65)) cv.fillRect(250, 50, 60, 140, cv.color565(40, 40, 40));
+        });
         shot("07_player_scrub", [&] { player(false, true, false); });
         shot("08_player_video", [&] { player(false, false, true); });
         auto clock = [&](bool analog, bool night, bool ambient) {

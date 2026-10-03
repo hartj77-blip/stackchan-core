@@ -486,3 +486,33 @@ void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits)
 }
 
 } // namespace stackchan::ui::detail::luna
+
+namespace stackchan::ui::detail::luna {
+
+// A little Volume Control window: title bar, a vertical slider, the level.
+bool level(const Skin& s, Canvas& cv, bool light, int pct)
+{
+    constexpr int kWw = 92, kWh = 168, y = 34;
+    const int x = light ? 12 : kW - 12 - kWw;
+    cv.fillRect(x, y, kWw, kWh, c565(cv, hex(0x0831D9)));
+    static const Stop kTitle[] = {{0, hex(0x0997FF)}, {0.1f, hex(0x0053EE)}, {0.9f, hex(0x0066FF)}, {1, hex(0x003DD7)}};
+    vgrad(cv, x, y, kWw, 22, kTitle, 4);
+    put(cv, kLunaB13, light ? "Screen" : "Volume", x + 8, y + 11, kWhite);
+    cv.fillRect(x + 3, y + 22, kWw - 6, kWh - 25, c565(cv, kBeige));
+    // The slider: a groove, ticks, XP's thumb at the level.
+    const int gx = x + kWw / 2, g0 = y + 34, g1 = y + kWh - 40;
+    cv.fillRect(gx - 2, g0, 4, g1 - g0, c565(cv, hex(0x9D9C99)));
+    cv.drawFastVLine(gx + 2, g0, g1 - g0, c565(cv, kWhite));
+    for (int k = 0; k <= 10; ++k) cv.drawFastHLine(gx + 12, g0 + k * (g1 - g0) / 10, 5, c565(cv, hex(0xA0A0A0)));
+    const int ty = g1 - (g1 - g0) * std::clamp(pct, 0, 100) / 100;
+    static const Stop kThumb[] = {{0, hex(0xFFFFFF)}, {0.7f, hex(0xF2F2EE)}, {1, hex(0x21A121)}};
+    cv.fillSmoothRoundRect(gx - 11, ty - 6, 22, 12, 2, c565(cv, hex(0x1C5180)));
+    vgrad(cv, gx - 10, ty - 5, 20, 10, kThumb, 3);
+    char b[16];
+    std::snprintf(b, sizeof(b), "%d%%", pct);
+    put(cv, kLunaB13, b, gx, y + kWh - 24, kText, lgfx::textdatum_t::middle_center);
+    s.glyph(cv, light ? Glyph::Sun : pct == 0 ? Glyph::Mute : Glyph::Speaker, gx, y + kWh - 8, 12, hex(0x1F4FBF), kBeige);
+    return true;
+}
+
+} // namespace stackchan::ui::detail::luna
