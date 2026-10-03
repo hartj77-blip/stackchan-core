@@ -87,6 +87,8 @@ constexpr bool kLedTaskDisabledForDebug = false;
 stackchan::app::tier::Hooks g_tier;
 // When the screen was last touched (stackchan::app::last_touch_ms()).
 std::atomic<std::uint32_t> g_last_touch_ms{0};
+// The conversation's internal-RAM speaker ring, reserved first thing at boot.
+std::array<std::int16_t*, stackchan::app::kConversationSegmentBuffers> g_speaker_buffers{};
 
 // Heap-allocate so the task argument outlives app_main's scope (the tasks run forever).
 stackchan::app::SharedState* g_state = nullptr;
@@ -891,6 +893,11 @@ std::uint32_t stackchan::app::last_touch_ms()
     return g_last_touch_ms.load(std::memory_order_relaxed);
 }
 
+const std::array<std::int16_t*, stackchan::app::kConversationSegmentBuffers>& stackchan::app::speaker_buffers()
+{
+    return g_speaker_buffers;
+}
+
 void stackchan::app::run(const tier::Hooks& hooks)
 {
     g_tier = hooks;
@@ -940,7 +947,7 @@ void stackchan::app::run(const tier::Hooks& hooks)
     // window. Ownership lives here — conv-task only reads from these buffers
     // and never frees them. nullptr on failure → conv-task disables itself
     // cleanly, the rest of the firmware keeps running.
-    std::array<std::int16_t*, stackchan::app::kConversationSegmentBuffers> g_conv_seg_buf{};
+    auto& g_conv_seg_buf = g_speaker_buffers; // tiers can borrow it too (speaker_buffers())
     {
         bool all_ok = true;
         for (auto& buf : g_conv_seg_buf) {

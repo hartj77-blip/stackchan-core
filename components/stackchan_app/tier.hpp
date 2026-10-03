@@ -3,8 +3,11 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
+
+#include "conversation_task.hpp"
 
 #include "shared_state.hpp"
 
@@ -84,5 +87,10 @@ namespace stackchan::app {
 // When the screen was last touched (ms since boot; 0 = not yet), for a
 // tier's idle behaviour (Roombot's ambient night clock).
 std::uint32_t last_touch_ms();
+
+// The conversation's internal-RAM speaker ring (reserved at boot, before
+// RAM fragments). A tier that plays audio while the conversation is paused
+// (Roombot's media player, under audio_owner) may borrow it.
+const std::array<std::int16_t*, kConversationSegmentBuffers>& speaker_buffers();
 
 } // namespace stackchan::app
