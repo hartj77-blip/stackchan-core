@@ -21,8 +21,11 @@ struct HudView;
 namespace stackchan::app::tier {
 
 struct Hooks {
-    // Short lowercase name: the remote API lives under /api/<name>/*.
+    // Short lowercase name: the remote API lives under /api/<name>/*, and
+    // Terminal's prompt shows it.
     const char* name = "stackchan";
+    // The name in the themes' title bars (Aqua's menu bar, Luna's start menu).
+    const char* title = "Stack-chan";
     // Bearer token the remote API asks for; nullptr or "" = the core's
     // CONFIG_STACKCHAN_REMOTE_TOKEN (empty = open to the LAN).
     const char* remote_token = nullptr;

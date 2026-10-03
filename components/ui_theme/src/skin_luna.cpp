@@ -528,8 +528,8 @@ public:
         cv.fillRect(mx + 13, my + 16, 4, 4, c565(cv, hex(0xFFFFFF)));
         cv.fillRect(mx + 27, my + 16, 4, 4, c565(cv, hex(0xFFFFFF)));
         cv.fillRect(mx + 15, my + 27, 14, 2, c565(cv, hex(0xFFFFFF)));
-        put(cv, kLunaTitle, "Server Bot", mx + 47, my + 22, hex(0x0B2A7A));
-        put(cv, kLunaTitle, "Server Bot", mx + 46, my + 21, hex(0xFFFFFF));
+        put(cv, kLunaTitle, product_title(), mx + 47, my + 22, hex(0x0B2A7A));
+        put(cv, kLunaTitle, product_title(), mx + 46, my + 21, hex(0xFFFFFF));
         static const Stop kRule[] = {{0, hex(0x0F4BC7)}, {0.5f, hex(0xF8A040)}, {1, hex(0x0F4BC7)}};
         hgrad(cv, mx + 1, my + 39, mw - 2, 2, kRule, 3);
         // Left column: the apps.
@@ -608,10 +608,10 @@ public:
             std::snprintf(body, sizeof(body), "%d:%02d left  %.12s. Tap to end.", v.admin_left / 60, v.admin_left % 60,
                           v.admin_name.c_str());
         } else if (v.boot_hint) {
-            std::snprintf(title, sizeof(title), "Server Bot");
+            std::snprintf(title, sizeof(title), "%s", product_title());
             std::snprintf(body, sizeof(body), "Tap start for apps.");
         } else if (v.status != nullptr && std::strcmp(v.status, "PAT TO TALK") != 0) {
-            std::snprintf(title, sizeof(title), "Server Bot");
+            std::snprintf(title, sizeof(title), "%s", product_title());
             std::string s(v.status);
             for (std::size_t i = 1; i < s.size(); ++i) s[i] = char(std::tolower(static_cast<unsigned char>(s[i])));
             std::snprintf(body, sizeof(body), "%s", s.c_str());

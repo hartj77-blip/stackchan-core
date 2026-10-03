@@ -150,7 +150,7 @@ public:
 
     void background(Canvas& cv) const override { cv.fillScreen(c565(cv, kBg)); }
 
-    // The header is a shell prompt: "<- user@serverbot:~$ title" ... "[action] [x]".
+    // The header is a shell prompt: "<- <host>:~$ title" ... "[action] [x]".
     void header(Canvas& cv, const HeaderSpec& h) const override
     {
         cv.fillRect(0, 0, kW, kCh, c565(cv, kBg));
@@ -159,8 +159,8 @@ public:
             t(cv, "<-", 0, 0, kTitle);
             col = 3;
         }
-        t(cv, "serverbot", float(col), 0, kFg);
-        col += 9;
+        t(cv, product_host(), float(col), 0, kFg);
+        col += int(std::strlen(product_host()));
         t(cv, ":~$ ", float(col), 0, kDim);
         col += 4;
         const std::string cmd = lower(h.title != nullptr ? h.title : "");
@@ -386,7 +386,7 @@ public:
         Rect& strip = hits.strip;
         cv.begin_group(0, 0, kW, kCh);
         cv.fillRect(0, 0, kW, kCh, c565(cv, kBg));
-        t(cv, "serverbot", 0, 0, kDim);
+        t(cv, product_host(), 0, 0, kDim);
         if (v.status != nullptr) {
             const std::string s = lower(v.status);
             const bool dim = v.status_pulse && (v.now_ms / 500u) % 2u == 1u;

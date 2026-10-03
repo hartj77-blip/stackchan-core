@@ -251,6 +251,12 @@ const Skin& skin();
 ThemeId theme();
 void set_theme(ThemeId id);
 // Aqua's Graphite (night / quiet hours). Other themes ignore it.
+// The firmware's name in title bars ("Server Bot", "Stack-chan") and its
+// short host name in Terminal's prompt ("serverbot"). Set once at boot.
+void set_product(const char* title, const char* host);
+const char* product_title();
+const char* product_host();
+
 void set_dark(bool dark);
 // Tests: hold dark on or off regardless of set_dark (-1 = stop holding).
 void force_dark(int dark);

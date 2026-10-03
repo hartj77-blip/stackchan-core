@@ -15,6 +15,8 @@ namespace {
 std::atomic<std::uint8_t> g_theme{static_cast<std::uint8_t>(ThemeId::Default)};
 std::atomic<bool> g_dark{false};
 std::atomic<int> g_force_dark{-1};
+const char* g_title = "Stack-chan";
+const char* g_host = "stackchan";
 std::atomic<std::uint32_t> g_version{1};
 } // namespace
 
@@ -71,6 +73,22 @@ void set_theme(ThemeId id)
 {
     if (static_cast<int>(id) >= kThemeCount) id = ThemeId::Default;
     if (g_theme.exchange(static_cast<std::uint8_t>(id)) != static_cast<std::uint8_t>(id)) g_version.fetch_add(1);
+}
+
+void set_product(const char* title, const char* host)
+{
+    if (title != nullptr && title[0] != '\0') g_title = title;
+    if (host != nullptr && host[0] != '\0') g_host = host;
+}
+
+const char* product_title()
+{
+    return g_title;
+}
+
+const char* product_host()
+{
+    return g_host;
 }
 
 void set_dark(bool d)

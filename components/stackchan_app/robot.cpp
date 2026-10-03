@@ -874,6 +874,7 @@ const Hooks& get()
 void stackchan::app::run(const tier::Hooks& hooks)
 {
     g_tier = hooks;
+    stackchan::ui::set_product(hooks.title, hooks.name); // title bars, Terminal's prompt
     // Surface why we (re)booted. After an unexpected reboot this pins the cause
     // — ESP_RST_BROWNOUT (power sag, e.g. sustained speaker/servo current),
     // ESP_RST_PANIC (crash/abort/assert), ESP_RST_INT_WDT / ESP_RST_TASK_WDT

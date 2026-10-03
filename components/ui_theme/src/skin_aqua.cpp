@@ -498,7 +498,7 @@ public:
         cv.fillRect(11, 9, 2, 2, c565(cv, hex(0xFFFFFF)));
         cv.fillRect(16, 9, 2, 2, c565(cv, hex(0xFFFFFF)));
         cv.fillRect(12, 13, 5, 1, c565(cv, hex(0xFFFFFF)));
-        put(cv, kAquaB13, "Server Bot", 28, 11, kText);
+        put(cv, kAquaB13, product_title(), 28, 11, kText);
         int x = 116;
         if (status != nullptr && status[0] != '\0') {
             put(cv, kAqua13, status, x, 11, kText);
