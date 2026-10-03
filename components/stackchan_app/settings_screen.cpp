@@ -328,6 +328,7 @@ public:
         ui::skin().background(cv);
         screens::Header hdr;
         hdr.title = p.title.c_str();
+        hdr.icon = "settings";
         hdr.back = nav_.size() > 1 || over_app_;
         screens::draw_header(cv, hdr);
 

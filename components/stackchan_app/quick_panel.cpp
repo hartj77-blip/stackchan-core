@@ -34,7 +34,7 @@ public:
         if (!take_dirty() && now - last_ms_ < 700) return false;
         last_ms_ = now;
         ui::skin().background(cv);
-        screens::draw_header(cv, screens::Header{.title = "Quick settings", .back = screens::has_below(*this)});
+        screens::draw_header(cv, screens::Header{.title = "Quick settings", .back = screens::has_below(*this), .icon = "settings"});
 
         const Tile tiles[] = {
             {"AI", g_state->voice_enabled.load()},
@@ -45,6 +45,16 @@ public:
         for (int i = 0; i < kTiles; ++i) {
             const int x = tile_x(i);
             const bool on = tiles[i].on;
+            // Listen: on = always, off = only after a pat.
+            const char* sub = i == 2 ? (on ? "Always" : "On pat") : (on ? "On" : "Off");
+            if (ui::theme() != ui::ThemeId::Default) {
+                ui::TileSpec t;
+                t.label = tiles[i].label;
+                t.sub = sub;
+                t.selected = on;
+                ui::skin().tile(cv, ui::Rect{x, kTileY, kTileW, kTileH}, t);
+                continue;
+            }
             cv.fillRoundRect(x, kTileY, kTileW, kTileH, 10, on ? screens::tc(cv, ui::Ink::Accent, cv.color565(50, 120, 200)) : screens::tc(cv, ui::Ink::Surface2, cv.color565(40, 44, 54)));
             cv.setFont(screens::tf(ui::Font::Bold, &fonts::FreeSansBold9pt7b));
             cv.setTextSize(1);
@@ -54,8 +64,6 @@ public:
             cv.drawString(tiles[i].label, x + kTileW / 2, kTileY + 20);
             cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
             cv.setTextColor(on ? screens::tc(cv, ui::Ink::OnAccent, cv.color565(210, 230, 255)) : screens::tc(cv, ui::Ink::Dim, cv.color565(140, 145, 158)));
-            // Listen: on = always, off = only after a pat.
-            const char* sub = i == 2 ? (on ? "Always" : "On pat") : (on ? "On" : "Off");
             cv.drawString(sub, x + kTileW / 2, kTileY + 40);
         }
 
@@ -79,6 +87,7 @@ public:
 
         screens::draw_button(cv, 6, kAllY, kW - 12, kAllH, "All settings", screens::tc(cv, ui::Ink::Surface2, cv.color565(55, 60, 75)),
                              &fonts::FreeSansBold9pt7b);
+        ui::skin().finish(cv);
         return true;
     }
 

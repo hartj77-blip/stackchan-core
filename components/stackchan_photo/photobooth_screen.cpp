@@ -229,8 +229,12 @@ void flash_ring()
 }
 
 // Round, dark button with a label (for chrome over the photo).
-void pill(avatar::RichCanvas& cv, int x, int y, int w, int h, const char* label, std::uint16_t bg)
+void pill(avatar::RichCanvas& cv, int x, int y, int w, int h, const char* label, std::uint16_t bg, bool primary = false)
 {
+    if (ui::theme() != ui::ThemeId::Default) {
+        ui::skin().button(cv, x, y, w, h, label, primary);
+        return;
+    }
     screens::draw_button(cv, x, y, w, h, label, bg, &fonts::FreeSansBold9pt7b);
 }
 
@@ -245,9 +249,7 @@ void centre_text(avatar::RichCanvas& cv, const char* text, int y, std::uint16_t 
 
 void notice_box(avatar::RichCanvas& cv, const char* text)
 {
-    cv.fillRoundRect(40, kH / 2 - 26, kW - 80, 52, 12, kDark);
-    cv.drawRoundRect(40, kH / 2 - 26, kW - 80, 52, 12, kPink);
-    centre_text(cv, text, kH / 2, rgb(250, 250, 250), &fonts::FreeSansBold9pt7b);
+    ui::skin().notice(cv, text);
 }
 
 // ---- Shoot: live preview, countdown, flash -----------------------------------------
@@ -264,64 +266,40 @@ public:
         const bool animating = start != 0 || (flash != 0 && now - flash < 400);
         if (!take_dirty() && !got && !animating) return false;
 
-        if (have_frame_ && camera::running()) {
+        ui::CameraView v;
+        v.live = have_frame_ && camera::running();
+        std::string msg;
+        if (v.live) {
             cv.pushImage565(0, 0, camera::kPreviewW, camera::kPreviewH, frame_.data());
+            ui::skin().picture(cv, ui::Rect{0, 0, camera::kPreviewW, camera::kPreviewH});
         } else {
-            cv.fillScreen(kDark);
-            std::string msg = starting_.load() ? "Starting camera..." : camera::last_error();
+            msg = starting_.load() ? "Starting camera..." : camera::last_error();
             if (msg.empty()) msg = "Camera off";
-            centre_text(cv, msg.c_str(), kH / 2 - 10, rgb(220, 220, 230), &fonts::FreeSansBold9pt7b);
+            v.message = msg.c_str();
         }
-
-        // Close (top right) and Photos (bottom left) over the picture.
-        cv.fillCircle(kW - 26, 24, 20, kDark);
-        screens::draw_cross(cv, kW - 26, 24, 8, rgb(240, 240, 245));
-        pill(cv, 8, kH - 52, 88, 44, "Photos", rgb(50, 55, 70));
-
         if (start != 0) {
             const std::uint32_t t = now - start;
-            if (t < 3000) {
-                char digit[2] = {static_cast<char>('3' - t / 1000), 0};
-                cv.setFont(&fonts::FreeSansBold24pt7b);
-                cv.setTextSize(2);
-                cv.setTextDatum(lgfx::textdatum_t::middle_center);
-                cv.setTextColor(rgb(255, 255, 255));
-                cv.drawString(digit, kW / 2 + 2, kH / 2 + 2);
-                cv.setTextColor(kPink);
-                cv.drawString(digit, kW / 2, kH / 2);
-                cv.setTextSize(1);
-            } else {
-                centre_text(cv, "Smile!", 30, kPink, &fonts::FreeSansBold12pt7b);
-            }
-        } else if (camera::running()) {
-            // Shutter: a big pink button, or pat the head.
-            cv.fillCircle(kW / 2, kH - 38, 32, rgb(255, 255, 255));
-            cv.fillCircle(kW / 2, kH - 38, 26, kPink);
-            if (const char* n = notice_.load(); n != nullptr && now - notice_ms_.load() < 3000) {
-                notice_box(cv, n);
-            } else {
-                cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
-                cv.setTextSize(1);
-                cv.setTextDatum(lgfx::textdatum_t::middle_right);
-                cv.setTextColor(rgb(250, 250, 250));
-                cv.drawString("or pat my head", kW - 8, kH - 16);
-            }
+            v.countdown = t < 3000 ? 3 - static_cast<int>(t / 1000) : -1;
         }
+        v.shutter = camera::running() && start == 0;
+        if (const char* n = notice_.load(); n != nullptr && now - notice_ms_.load() < 3000) v.notice = n;
+        ui::skin().camera(cv, v, hits_);
+        ui::skin().finish(cv);
         if (flash != 0 && now - flash < 150) cv.fillScreen(rgb(255, 255, 255));
         return true;
     }
 
     void on_tap(int x, int y) override
     {
-        if (hit(x, y, kW - 60, 0, 60, 52)) {
+        if (hits_.close.hit(x, y)) {
             screens::close_all();
             return;
         }
-        if (hit(x, y, 0, kH - 60, 104, 60)) {
+        if (hits_.photos.hit(x, y)) {
             open_gallery_from(true);
             return;
         }
-        if (hit(x, y, kW / 2 - 50, kH - 90, 100, 90)) shutter();
+        if (hits_.shutter.hit(x, y)) shutter();
     }
 
     bool wants_head_touch() const override { return camera::running() && count_start_.load() == 0; }
@@ -410,6 +388,7 @@ private:
     }
 
     std::vector<std::uint16_t> frame_; // render task only
+    ui::CameraHits hits_;              // where the skin put the buttons
     std::uint32_t seq_ = 0;
     bool have_frame_ = false;
     std::atomic<bool> starting_{false};
@@ -632,15 +611,16 @@ private:
     void draw_chrome(avatar::RichCanvas& cv)
     {
         pill(cv, 6, 6, 92, 36, "Retake", rgb(60, 64, 80));
-        pill(cv, kW - 98, 6, 92, 36, "Save", kPink);
+        pill(cv, kW - 98, 6, 92, 36, "Save", kPink, true);
 
-        cv.fillRect(0, kH - kBarH, kW, kBarH, kDark);
+        if (ui::theme() == ui::ThemeId::Default) cv.fillRect(0, kH - kBarH, kW, kBarH, kDark);
+        else ui::skin().toolbar(cv, ui::Rect{0, kH - kBarH, kW, kBarH});
         if (selected_ >= 0) {
             static const char* const kTools[] = {"Smaller", "Bigger", "Remove", "Done"};
             const int w = (kW - 5 * 6) / 4;
             for (int i = 0; i < 4; ++i) {
                 pill(cv, 6 + i * (w + 6), kH - kBarH + 7, w, kBarH - 14, kTools[i],
-                     i == 2 ? rgb(170, 60, 70) : i == 3 ? rgb(60, 130, 90) : rgb(60, 64, 80));
+                     i == 2 ? rgb(170, 60, 70) : i == 3 ? rgb(60, 130, 90) : rgb(60, 64, 80), i == 3);
             }
             return;
         }
@@ -650,7 +630,7 @@ private:
             cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
             cv.setTextSize(1);
             cv.setTextDatum(lgfx::textdatum_t::middle_center);
-            cv.setTextColor(rgb(200, 200, 210));
+            cv.setTextColor(screens::tc(cv, ui::Ink::Text, rgb(200, 200, 210)));
             cv.drawString(!g_packs_loaded ? "Loading stickers..."
                           : sd::mounted() ? "No stickers: add PNGs to photos/sticker packs"
                                           : "No SD card: stickers live on the card",
@@ -664,7 +644,7 @@ private:
         cv.setFont(&fonts::Font0);
         cv.setTextSize(1);
         cv.setTextDatum(lgfx::textdatum_t::middle_center);
-        cv.setTextColor(rgb(250, 230, 250));
+        cv.setTextColor(screens::tc(cv, ui::Ink::Text, rgb(250, 230, 250)));
         cv.setClipRect(3, y, kCellW - 5, h);
         cv.drawString(pack.name.substr(0, 7).c_str(), 2 + (kCellW - 3) / 2, y + h / 2 - 7);
         cv.drawString(g_packs.size() > 1 ? "pack >" : "pack", 2 + (kCellW - 3) / 2, y + h / 2 + 8);
@@ -869,35 +849,33 @@ public:
     bool draw(avatar::RichCanvas& cv, std::uint32_t /*now*/) override
     {
         if (!take_dirty()) return false;
-        cv.fillScreen(kDark);
         std::lock_guard lock{mutex_};
         char title[24];
         std::snprintf(title, sizeof(title), "Photos (%u)", static_cast<unsigned>(names_.size()));
-        screens::draw_header(cv, screens::Header{.title = title, .back = from_booth_, .close = true});
-        if (loading_ && thumbs_.empty()) {
-            centre_text(cv, "Loading...", kH / 2 + 10, rgb(200, 200, 210), &fonts::FreeSansBold9pt7b);
-            return true;
+        ui::GalleryView v;
+        v.title = title;
+        v.back = from_booth_;
+        v.thumb_w = kThumbW;
+        v.thumb_h = kThumbH;
+        v.page = page_;
+        v.pages = std::max(1, page_count());
+        std::vector<std::string> page_names;
+        for (std::size_t i = static_cast<std::size_t>(page_) * kPerPage;
+             i < names_.size() && page_names.size() < static_cast<std::size_t>(kPerPage); ++i) {
+            page_names.push_back(names_[i]);
         }
-        if (names_.empty()) {
-            centre_text(cv, sd::mounted() ? "No photos yet" : "No SD card", kH / 2 + 10, rgb(200, 200, 210),
-                        &fonts::FreeSansBold9pt7b);
-            return true;
+        v.names = &page_names;
+        v.count = static_cast<int>(thumbs_.size());
+        if (loading_ && thumbs_.empty()) v.message = "Loading...";
+        else if (names_.empty()) v.message = sd::mounted() ? "No photos yet" : "No SD card";
+        ui::skin().gallery(cv, v, hits_);
+        for (std::size_t i = 0; i < thumbs_.size() && i < static_cast<std::size_t>(ui::GalleryHits::kMax); ++i) {
+            const ui::Rect& r = hits_.image[i];
+            if (r.w == 0) continue;
+            cv.pushImage565(r.x, r.y, kThumbW, kThumbH, thumbs_[i].data());
+            ui::skin().picture(cv, r);
         }
-        for (std::size_t i = 0; i < thumbs_.size(); ++i) {
-            int x, y;
-            cell(static_cast<int>(i), x, y);
-            cv.pushImage565(x, y, kThumbW, kThumbH, thumbs_[i].data());
-        }
-        const int pages = page_count();
-        if (pages > 1) {
-            char p[40];
-            std::snprintf(p, sizeof(p), "%d / %d  (swipe)", page_ + 1, pages);
-            cv.setFont(screens::tf(ui::Font::Body, &fonts::Font2));
-            cv.setTextSize(1);
-            cv.setTextDatum(lgfx::textdatum_t::bottom_center);
-            cv.setTextColor(rgb(150, 155, 170));
-            cv.drawString(p, kW / 2, kH - 2);
-        }
+        ui::skin().finish(cv);
         return true;
     }
 
@@ -912,10 +890,9 @@ public:
             return;
         }
         std::lock_guard lock{mutex_};
-        for (std::size_t i = 0; i < thumbs_.size(); ++i) {
-            int cx, cy;
-            cell(static_cast<int>(i), cx, cy);
-            if (hit(x, y, cx - 4, cy - 4, kThumbW + 8, kThumbH + 8)) {
+        for (std::size_t i = 0; i < thumbs_.size() && i < static_cast<std::size_t>(ui::GalleryHits::kMax); ++i) {
+            const ui::Rect& r = hits_.image[i];
+            if (r.w > 0 && r.hit(x, y, 6)) {
                 open_viewer(names_, static_cast<std::size_t>(page_) * kPerPage + i);
                 return;
             }
@@ -944,11 +921,7 @@ public:
 
 private:
     static constexpr int kThumbW = 80, kThumbH = 60, kPerPage = 6;
-    static void cell(int i, int& x, int& y)
-    {
-        x = 14 + (i % 3) * (kThumbW + 25);
-        y = screens::kContentY + 10 + (i / 3) * (kThumbH + 22);
-    }
+    ui::GalleryHits hits_; // where the skin put each thumbnail
     int page_count() const { return static_cast<int>((names_.size() + kPerPage - 1) / kPerPage); }
 
     std::mutex mutex_; // the worker fills these
@@ -981,8 +954,10 @@ public:
         cv.fillScreen(rgb(0, 0, 0));
         {
             std::lock_guard lock{mutex_};
-            if (!jpg_.empty()) cv.drawJpgScaled(jpg_.data(), jpg_.size(), 0, 0, kW, kH, 0.5f);
-            else centre_text(cv, "Loading...", kH / 2, rgb(200, 200, 210), &fonts::FreeSansBold9pt7b);
+            if (!jpg_.empty()) {
+                cv.drawJpgScaled(jpg_.data(), jpg_.size(), 0, 0, kW, kH, 0.5f);
+                ui::skin().picture(cv, ui::Rect{0, 0, kW, kH});
+            } else centre_text(cv, "Loading...", kH / 2, rgb(200, 200, 210), &fonts::FreeSansBold9pt7b);
         }
         char title[16];
         std::snprintf(title, sizeof(title), "%u / %u", static_cast<unsigned>(index_ + 1),
@@ -991,7 +966,10 @@ public:
                                                  .back = true,
                                                  .close = true,
                                                  .action = confirm_ms_ != 0 ? "Sure?" : "Delete",
-                                                 .action_bg = rgb(170, 60, 70)});
+                                                 .action_bg = rgb(170, 60, 70),
+                                                 .action_level = ui::Level::Crit,
+                                                 .icon = "photobooth"});
+        ui::skin().finish(cv);
         return true;
     }
 

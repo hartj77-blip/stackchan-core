@@ -271,7 +271,7 @@ void draw_chevron(avatar::RichCanvas& cv, int cx, int cy, int r, int dir, std::u
 void draw_header(avatar::RichCanvas& cv, const Header& h)
 {
     if (ui::theme() != ui::ThemeId::Default) {
-        ui::skin().header(cv, ui::HeaderSpec{h.title, h.back, h.close, h.action, h.action_level});
+        ui::skin().header(cv, ui::HeaderSpec{h.title, h.back, h.close, h.action, h.action_level, h.icon});
         return;
     }
     const auto fg = cv.color565(230, 230, 235);

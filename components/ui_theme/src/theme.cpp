@@ -166,14 +166,14 @@ void line_glyph(Canvas& cv, HudView::LineIcon icon, int cx, int cy, Rgb c)
 
 namespace {
 
-enum class Glyph { None, Degree, Down, Up };
+enum class Sym { None, Degree, Down, Up };
 
-Glyph glyph_at(const std::string& s, std::size_t i, std::size_t& len)
+Sym glyph_at(const std::string& s, std::size_t i, std::size_t& len)
 {
-    if (s.compare(i, 2, "\xC2\xB0") == 0) return len = 2, Glyph::Degree;
-    if (s.compare(i, 3, "\xE2\x86\x93") == 0) return len = 3, Glyph::Down;
-    if (s.compare(i, 3, "\xE2\x86\x91") == 0) return len = 3, Glyph::Up;
-    return len = 1, Glyph::None;
+    if (s.compare(i, 2, "\xC2\xB0") == 0) return len = 2, Sym::Degree;
+    if (s.compare(i, 3, "\xE2\x86\x93") == 0) return len = 3, Sym::Down;
+    if (s.compare(i, 3, "\xE2\x86\x91") == 0) return len = 3, Sym::Up;
+    return len = 1, Sym::None;
 }
 
 constexpr int kGlyphW = 8;
@@ -184,14 +184,14 @@ void split(const std::string& s, F run)
     std::size_t start = 0;
     for (std::size_t i = 0; i < s.size();) {
         std::size_t len;
-        const Glyph g = glyph_at(s, i, len);
-        if (g != Glyph::None) {
+        const Sym g = glyph_at(s, i, len);
+        if (g != Sym::None) {
             run(s.substr(start, i - start), g);
             start = i + len;
         }
         i += len;
     }
-    run(s.substr(start), Glyph::None);
+    run(s.substr(start), Sym::None);
 }
 
 } // namespace
@@ -200,7 +200,7 @@ int text_w(Canvas& cv, const std::string& s)
 {
     if (skin().has_symbols()) return cv.textWidth(s.c_str());
     int w = 0;
-    split(s, [&](const std::string& part, Glyph g) { w += cv.textWidth(part.c_str()) + (g == Glyph::None ? 0 : kGlyphW); });
+    split(s, [&](const std::string& part, Sym g) { w += cv.textWidth(part.c_str()) + (g == Sym::None ? 0 : kGlyphW); });
     return w;
 }
 
@@ -214,13 +214,13 @@ int text(Canvas& cv, const std::string& s, int x, int y, Rgb colour)
         return cv.textWidth(s.c_str());
     }
     const int x0 = x;
-    split(s, [&](const std::string& part, Glyph g) {
+    split(s, [&](const std::string& part, Sym g) {
         cv.drawString(part.c_str(), x, y);
         x += cv.textWidth(part.c_str());
-        if (g == Glyph::Degree) cv.drawRoundRect(x + 1, y - 6, 5, 5, 2, c);
-        if (g == Glyph::Down) cv.fillTriangle(x + 1, y - 3, x + 7, y - 3, x + 4, y + 3, c);
-        if (g == Glyph::Up) cv.fillTriangle(x + 1, y + 3, x + 7, y + 3, x + 4, y - 3, c);
-        if (g != Glyph::None) x += kGlyphW;
+        if (g == Sym::Degree) cv.drawRoundRect(x + 1, y - 6, 5, 5, 2, c);
+        if (g == Sym::Down) cv.fillTriangle(x + 1, y - 3, x + 7, y - 3, x + 4, y + 3, c);
+        if (g == Sym::Up) cv.fillTriangle(x + 1, y + 3, x + 7, y + 3, x + 4, y - 3, c);
+        if (g != Sym::None) x += kGlyphW;
     });
     return x - x0;
 }

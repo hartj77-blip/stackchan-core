@@ -79,6 +79,7 @@ public:
         ui::skin().background(cv);
         screens::Header hdr;
         hdr.title = title_.c_str();
+        hdr.icon = "leds";
         hdr.back = true;
         screens::draw_header(cv, hdr);
 

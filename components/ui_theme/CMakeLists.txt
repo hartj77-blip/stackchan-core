@@ -1,7 +1,7 @@
 file(GLOB _fonts "${CMAKE_CURRENT_LIST_DIR}/fonts/*.c")
 idf_component_register(
     SRCS "src/theme.cpp" "src/fonts.cpp" "src/skin_default.cpp" "src/skin_aqua.cpp" "src/skin_luna.cpp"
-         "src/skin_terminal.cpp" "art/theme_art.cpp" ${_fonts}
+         "src/skin_terminal.cpp" "src/skin_common.cpp" "src/luna_apps.cpp" "src/aqua_apps.cpp" "src/term_apps.cpp" "art/theme_art.cpp" ${_fonts}
     INCLUDE_DIRS "include"
     REQUIRES avatar_vm M5GFX
 )

@@ -231,26 +231,22 @@ def luna_caption(kind, d=21):
 
 
 def luna_start(w=78, h=30, font_path=None):
-    """The green start button: flat left, round right, italic white label."""
+    """The green start button: flat left, round right, a big italic white "start"."""
     m = Image.new("L", (w * S, h * S), 0)
     ImageDraw.Draw(m).rounded_rectangle([-20 * S, 0, w * S - 1, h * S - 1], 14 * S, fill=255)
     im = layer(vgrad(8, 64, [(0, rgb("#8FD38F")), (0.12, rgb("#4DAA4D")), (0.55, rgb("#3A933A")), (1, rgb("#2B7A2B"))]),
                m, w, h)
-    # The glyph: a little white robot face in a round badge (our own mark).
-    badge = gel_circle(18, rgb("#F4F4F4"), rgb("#2B6A2B"))
-    bd = ImageDraw.Draw(badge)
-    bd.ellipse([5, 7, 7, 9], fill=rgb("#2B7A2B"))
-    bd.ellipse([11, 7, 13, 9], fill=rgb("#2B7A2B"))
-    bd.rectangle([6, 12, 12, 13], fill=rgb("#2B7A2B"))
-    over(im, badge, (6, 6))
-    # Italic bold "start": shear the text.
-    f = ImageFont.truetype(font_path, 16 * 2)
-    t = Image.new("RGBA", (60 * 2, h * 2), (0, 0, 0, 0))
+    # A soft inner shine along the top edge.
+    hi = vgrad(8, 64, [(0, (255, 255, 255, 110)), (1, (255, 255, 255, 0))])
+    over(im, layer(hi, mask_rrect(w, h // 2, 10, 1), w, h // 2))
+    # Italic bold "start": shear the text (Luna's label has no logo of ours).
+    f = ImageFont.truetype(font_path, 19 * 2)
+    t = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
     td = ImageDraw.Draw(t)
-    td.text((4, h - 2), "start", font=f, fill=(20, 60, 20, 200), anchor="lm")
-    td.text((2, h - 4), "start", font=f, fill=(255, 255, 255, 255), anchor="lm")
-    t = t.transform(t.size, Image.Transform.AFFINE, (1, 0.22, -6, 0, 1, 0), Image.Resampling.BICUBIC)
-    over(im, t.resize((60, h), Image.Resampling.LANCZOS), (26, 0))
+    td.text((w + 3, h + 3), "start", font=f, fill=(15, 50, 15, 190), anchor="mm")
+    td.text((w, h), "start", font=f, fill=(255, 255, 255, 255), anchor="mm")
+    t = t.transform(t.size, Image.Transform.AFFINE, (1, 0.24, -7, 0, 1, 0), Image.Resampling.BICUBIC)
+    over(im, t.resize((w, h), Image.Resampling.LANCZOS), (-3, 0))
     return im
 
 
@@ -305,6 +301,63 @@ def luna_desktop(w=320, h=240):
     grass = grass * (0.85 + 0.25 * light)
     img = np.where(hill, grass, img)
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(0.8))
+
+
+# =============================================================================
+# Media players and the camera
+# =============================================================================
+
+def brushed_metal(w=320, h=240, graphite=False):
+    """iTunes-era brushed metal: fine horizontal streaks over a soft vertical light."""
+    rng = np.random.default_rng(11)
+    base = np.linspace(200, 168, h)[:, None] if not graphite else np.linspace(150, 118, h)[:, None]
+    streak = rng.normal(0, 1, (h, w * 3)).astype(np.float32)
+    k = np.ones(61, np.float32) / 61
+    streak = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), 1, streak)[:, w:2 * w]
+    fine = rng.normal(0, 1, (h, w)).astype(np.float32) * 1.2
+    v = base + streak * 22 + fine
+    tint = np.array([1.0, 1.0, 1.02]) if not graphite else np.array([0.97, 0.99, 1.03])
+    img = np.clip(v[..., None] * tint, 0, 255).astype(np.uint8)
+    return Image.fromarray(img, "RGB")
+
+
+def metal_button(d):
+    """A round iTunes transport button: dark rim, brushed-light body, top sheen."""
+    im = layer(Image.new("RGBA", (1, 1), rgb("#4E4E4E")), mask_ellipse(d, d, (0, 0, d, d)), d, d)
+    over(im, layer(vgrad(8, 64, [(0, rgb("#FFFFFF")), (0.5, rgb("#E2E2E2")), (1, rgb("#A9A9A9"))]),
+                   mask_ellipse(d, d, (1, 1, d - 1, d - 1)), d, d))
+    over(im, layer(vgrad(8, 64, [(0, rgb("#C9C9C9")), (1, rgb("#F7F7F7"))]),
+                   mask_ellipse(d, d, (d * 0.1, d * 0.1, d * 0.9, d * 0.9)), d, d))
+    over(im, layer(vgrad(8, 64, [(0, (255, 255, 255, 230)), (1, (255, 255, 255, 0))]),
+                   mask_ellipse(d, d, (d * 0.2, d * 0.12, d * 0.8, d * 0.5)), d, d))
+    return shadow(im, radius=1.4, alpha=0.45, dy=1)
+
+
+def shutter_button(d):
+    """Photo Booth's red shutter: a red gel button in a metal ring."""
+    im = layer(Image.new("RGBA", (1, 1), rgb("#5A5A5A")), mask_ellipse(d, d, (0, 0, d, d)), d, d)
+    over(im, layer(vgrad(8, 64, [(0, rgb("#F4F4F4")), (1, rgb("#A8A8A8"))]), mask_ellipse(d, d, (1, 1, d - 1, d - 1)), d, d))
+    i = 5
+    red = gel_circle(d - 2 * i, rgb("#E5352B"), rgb("#7A1410"))
+    over(im, red, (i, i))
+    return shadow(im, radius=1.6, alpha=0.5, dy=2)
+
+
+def wmp_orb(d, big):
+    """Windows Media Player-era transport orbs: a glossy blue play, dark round skips."""
+    rim = rgb("#C9D6EA") if big else rgb("#8C9BB5")
+    im = layer(Image.new("RGBA", (1, 1), rgb("#0A1B3D")), mask_ellipse(d, d, (0, 0, d, d)), d, d)
+    over(im, layer(vgrad(8, 64, [(0, rim), (1, lerp(rim, (40, 60, 100, 255), 0.6))]),
+                   mask_ellipse(d, d, (1, 1, d - 1, d - 1)), d, d))
+    body = ([(0, rgb("#7FD3FF")), (0.5, rgb("#1F8FE0")), (1, rgb("#0B4FA8"))] if big else
+            [(0, rgb("#5A6E94")), (0.5, rgb("#24345A")), (1, rgb("#121C36"))])
+    inset = 3 if big else 2.5
+    over(im, layer(vgrad(8, 64, body), mask_ellipse(d, d, (inset, inset, d - inset, d - inset)), d, d))
+    glow = vgrad(8, 64, [(0, (120, 230, 255, 0)), (1, (120, 230, 255, 140 if big else 50))])
+    over(im, layer(glow, mask_ellipse(d, d, (d * 0.2, d * 0.5, d * 0.8, d * 0.95)), d, d))
+    over(im, layer(vgrad(8, 64, [(0, (255, 255, 255, 220)), (1, (255, 255, 255, 10))]),
+                   mask_ellipse(d, d, (d * 0.22, d * 0.1, d * 0.78, d * 0.46)), d, d))
+    return shadow(im, radius=1.2, alpha=0.5, dy=1)
 
 
 # =============================================================================
@@ -433,6 +486,98 @@ def icon(kind, d, style):
             dr.arc([(17 - r) * k, (24 - r) * k, (17 + r) * k, (24 + r) * k], -50, 50, fill=(255, 255, 255, 255),
                    width=int(2.2 * k))
         el((15, 22, 19, 26), (255, 255, 255, 255), outline=(0, 0, 0, 0))
+    # ---- the media library ----
+    elif kind == "media_continue":
+        el((5, 5, 43, 43), (60, 140, 230, 255) if style == "aqua" else (40, 120, 220, 255))
+        dr.arc([12 * k, 12 * k, 36 * k, 36 * k], 40, 330, fill=(255, 255, 255, 255), width=int(3.2 * k))
+        dr.polygon([(33 * k, 9 * k), (40 * k, 18 * k), (30 * k, 19 * k)], fill=(255, 255, 255, 255))
+        dr.polygon([(21 * k, 18 * k), (21 * k, 30 * k), (30 * k, 24 * k)], fill=(255, 255, 255, 255))
+    elif kind == "media_movies":
+        rr((5, 18, 43, 42), 3, (50, 52, 60, 255))
+        dr.polygon([(5 * k, 12 * k), (41 * k, 4 * k), (43 * k, 11 * k), (7 * k, 19 * k)], fill=(50, 52, 60, 255),
+                   outline=out, width=ow)
+        for i in range(4):
+            x = 10 + i * 9
+            dr.polygon([((x) * k, (11 - i * 2) * k), ((x + 4) * k, (10 - i * 2) * k), ((x + 7) * k, (16.5 - i * 2) * k),
+                        ((x + 3) * k, (17.5 - i * 2) * k)], fill=(245, 245, 245, 255))
+        rr((9, 23, 39, 38), 1, (230, 230, 235, 255), outline=(0, 0, 0, 0))
+        for i in range(3):
+            dr.rectangle([12 * k, (26 + i * 4) * k, (24 + (i % 2) * 8) * k, (27.5 + i * 4) * k], fill=(90, 95, 110, 255))
+    elif kind == "media_tv":
+        rr((4, 10, 44, 40), 5, (70, 74, 86, 255) if style == "aqua" else (90, 80, 70, 255))
+        rr((8, 14, 36, 36), 3, (90, 170, 240, 255), outline=(0, 0, 0, 0))
+        dr.ellipse([12 * k, 16 * k, 30 * k, 26 * k], fill=(170, 220, 255, 255))
+        el((38, 16, 42, 20), (220, 220, 225, 255), outline=(0, 0, 0, 0))
+        el((38, 24, 42, 28), (220, 220, 225, 255), outline=(0, 0, 0, 0))
+        dr.line([(16 * k, 9 * k), (10 * k, 2 * k)], fill=(70, 74, 86, 255), width=int(1.6 * k))
+        dr.line([(24 * k, 9 * k), (32 * k, 2 * k)], fill=(70, 74, 86, 255), width=int(1.6 * k))
+        rr((14, 40, 34, 44), 1.5, (70, 74, 86, 255))
+    elif kind == "media_anime":
+        pts = []
+        for i in range(10):
+            a = -math.pi / 2 + i * math.pi / 5
+            r = 20 if i % 2 == 0 else 9
+            pts.append(((24 + r * math.cos(a)) * k, (25 + r * math.sin(a)) * k))
+        dr.polygon(pts, fill=(255, 120, 180, 255), outline=out, width=ow)
+        el((19, 20, 23, 26), (255, 255, 255, 255), outline=(0, 0, 0, 0))
+        el((26, 20, 30, 26), (255, 255, 255, 255), outline=(0, 0, 0, 0))
+        el((20, 21, 22, 24), (60, 30, 60, 255), outline=(0, 0, 0, 0))
+        el((27, 21, 29, 24), (60, 30, 60, 255), outline=(0, 0, 0, 0))
+        for x, y in ((40, 8), (8, 40), (42, 38)):
+            el((x - 2, y - 2, x + 2, y + 2), (255, 230, 120, 255), outline=(0, 0, 0, 0))
+    elif kind == "media_videos":
+        rr((4, 14, 32, 36), 5, (60, 64, 76, 255) if style == "aqua" else (70, 90, 130, 255))
+        dr.polygon([(32 * k, 21 * k), (44 * k, 14 * k), (44 * k, 36 * k), (32 * k, 29 * k)], fill=(60, 64, 76, 255) if style == "aqua" else (70, 90, 130, 255), outline=out, width=ow)
+        el((8, 18, 18, 28), (200, 210, 225, 255))
+        el((11, 21, 15, 25), (40, 70, 130, 255), outline=(0, 0, 0, 0))
+        el((24, 18, 28, 22), (240, 70, 60, 255), outline=(0, 0, 0, 0))
+    elif kind == "media_music":
+        el((4, 4, 44, 44), (235, 238, 245, 255) if style == "aqua" else (250, 250, 252, 255),
+           outline=(150, 155, 170, 255) if style == "aqua" else None)
+        el((18, 18, 30, 30), (180, 185, 200, 255), outline=(0, 0, 0, 0))
+        el((22, 22, 26, 26), (255, 255, 255, 255), outline=(0, 0, 0, 0))
+        dr.arc([8 * k, 8 * k, 40 * k, 40 * k], 200, 250, fill=(255, 255, 255, 255), width=int(2 * k))
+        note = (40, 110, 220, 255) if style == "aqua" else (120, 60, 200, 255)
+        el((14, 30, 22, 37), note, outline=(0, 0, 0, 0))
+        el((28, 27, 36, 34), note, outline=(0, 0, 0, 0))
+        dr.polygon([(20 * k, 33 * k), (22 * k, 33 * k), (22 * k, 14 * k), (20 * k, 14 * k)], fill=note)
+        dr.polygon([(34 * k, 30 * k), (36 * k, 30 * k), (36 * k, 11 * k), (34 * k, 11 * k)], fill=note)
+        dr.polygon([(20 * k, 14 * k), (36 * k, 11 * k), (36 * k, 16 * k), (20 * k, 19 * k)], fill=note)
+    elif kind == "media_audiobooks":
+        dr.polygon([(4 * k, 12 * k), (24 * k, 16 * k), (44 * k, 12 * k), (44 * k, 40 * k), (24 * k, 44 * k), (4 * k, 40 * k)],
+                   fill=(235, 140, 40, 255), outline=out, width=ow)
+        dr.polygon([(7 * k, 13 * k), (23 * k, 17 * k), (23 * k, 41 * k), (7 * k, 37 * k)], fill=(255, 250, 240, 255))
+        dr.polygon([(25 * k, 17 * k), (41 * k, 13 * k), (41 * k, 37 * k), (25 * k, 41 * k)], fill=(255, 250, 240, 255))
+        for i in range(4):
+            y = 21 + i * 4.5
+            dr.line([(10 * k, y * k), (20 * k, (y + 2) * k)], fill=(190, 180, 160, 255), width=max(1, int(k)))
+            dr.line([(28 * k, (y + 2) * k), (38 * k, y * k)], fill=(190, 180, 160, 255), width=max(1, int(k)))
+        dr.arc([10 * k, 0 * k, 38 * k, 26 * k], 180, 360, fill=(60, 60, 70, 255), width=int(2.6 * k))
+        rr((7, 9, 13, 19), 2, (60, 60, 70, 255))
+        rr((35, 9, 41, 19), 2, (60, 60, 70, 255))
+    elif kind == "media_podcasts":
+        el((4, 4, 44, 44), (150, 70, 200, 255) if style == "aqua" else (130, 60, 190, 255))
+        rr((19, 10, 29, 28), 5, (255, 255, 255, 255), outline=(0, 0, 0, 0))
+        dr.arc([14 * k, 14 * k, 34 * k, 32 * k], 0, 180, fill=(255, 255, 255, 255), width=int(2.2 * k))
+        dr.rectangle([23 * k, 32 * k, 25 * k, 37 * k], fill=(255, 255, 255, 255))
+        dr.rectangle([18 * k, 37 * k, 30 * k, 39 * k], fill=(255, 255, 255, 255))
+        for r in (17, 21):
+            dr.arc([(24 - r) * k, (21 - r) * k, (24 + r) * k, (21 + r) * k], -40, 40, fill=(255, 255, 255, 170),
+                   width=int(1.8 * k))
+            dr.arc([(24 - r) * k, (21 - r) * k, (24 + r) * k, (21 + r) * k], 140, 220, fill=(255, 255, 255, 170),
+                   width=int(1.8 * k))
+    elif kind == "media_shuffle":
+        rr((4, 4, 44, 44), 9, (60, 180, 90, 255) if style == "aqua" else (50, 160, 70, 255))
+        w2 = int(3.6 * k)
+        dr.line([(11 * k, 15 * k), (19 * k, 15 * k), (29 * k, 33 * k), (35 * k, 33 * k)], fill=(255, 255, 255, 255), width=w2)
+        dr.line([(11 * k, 33 * k), (19 * k, 33 * k), (29 * k, 15 * k), (35 * k, 15 * k)], fill=(255, 255, 255, 255), width=w2)
+        dr.polygon([(34 * k, 9 * k), (41 * k, 15 * k), (34 * k, 21 * k)], fill=(255, 255, 255, 255))
+        dr.polygon([(34 * k, 27 * k), (41 * k, 33 * k), (34 * k, 39 * k)], fill=(255, 255, 255, 255))
+    elif kind == "media_folder":
+        col = (110, 160, 230, 255) if style == "aqua" else (245, 200, 80, 255)
+        rr((4, 8, 22, 16), 3, col)
+        rr((4, 12, 44, 40), 3, col)
+        rr((4, 17, 44, 40), 3, lerp(col, (255, 255, 255, 255), 0.25))
     im = down(im, d, d)
     if style == "aqua":
         # Gloss: a soft white sheen over the top half, inside the shape.
@@ -447,6 +592,8 @@ def icon(kind, d, style):
     return im
 
 
+MEDIA_ICONS = ["media_continue", "media_movies", "media_tv", "media_anime", "media_videos", "media_music",
+               "media_audiobooks", "media_podcasts", "media_shuffle", "media_folder"]
 ICONS = ["server", "glance", "head", "leds", "settings", "problems",
          # Roombot's apps
          "clock", "lights", "calendar", "media", "weather", "bedtime", "emotes", "photobooth", "nfc"]
@@ -487,6 +634,20 @@ def main(out_dir, fonts_dir):
     # Icons
     for kind in ICONS:
         icon(kind, 48, "aqua").save(out / f"aqua_icon_{kind}.png")
+        icon(kind, 20, "luna").save(out / f"luna_icon_{kind}_s.png")
+    # Media players, the camera
+    brushed_metal().save(out / "aqua_metal.jpg", quality=88)
+    brushed_metal(graphite=True).save(out / "graphite_metal.jpg", quality=88)
+    metal_button(46).save(out / "aqua_round_s.png")
+    metal_button(60).save(out / "aqua_round_l.png")
+    shutter_button(58).save(out / "aqua_shutter.png")
+    wmp_orb(58, True).save(out / "luna_orb_play.png")
+    wmp_orb(40, False).save(out / "luna_orb_skip.png")
+    # The media library: Finder / Explorer icon sizes, and Luna's title-bar size.
+    for kind in MEDIA_ICONS:
+        icon(kind, 36, "aqua").save(out / f"aqua_icon_{kind}_m.png")
+        icon(kind, 32, "luna").save(out / f"luna_icon_{kind}_m.png")
+    for kind in ["media_music", "media_folder"]:
         icon(kind, 20, "luna").save(out / f"luna_icon_{kind}_s.png")
     print("art:", len(list(out.iterdir())), "files in", out)
 

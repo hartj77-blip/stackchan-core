@@ -26,6 +26,8 @@ extern const lgfx::IFont* const kLunaB24;
 extern const lgfx::IFont* const kLunaTitle;
 extern const lgfx::IFont* const kTerm16;
 extern const lgfx::IFont* const kTerm32;
+extern const lgfx::IFont* const kAquaClock; // digits, ":", AM / PM
+extern const lgfx::IFont* const kLunaClock;
 
 inline Rgb hex(std::uint32_t v)
 {
@@ -39,5 +41,64 @@ void put(Canvas& cv, const lgfx::IFont* f, const char* s, int x, int y, Rgb c,
 // The strip line's glyph, about 12 x 16 around (cx, cy): a quaver while
 // playing, two bars when paused, nothing for None.
 void line_glyph(Canvas& cv, HudView::LineIcon icon, int cx, int cy, Rgb c);
+
+// Luna's message icons (error / warning / info / ok), 16 px around (cx, cy).
+void luna_xp_icon(Canvas& cv, int cx, int cy, Level l);
+// "IMG_20260928_185403.jpg" -> "Sep 28 6:54 PM" (else the name without ".jpg").
+std::string photo_caption(const std::string& name);
+
+// Shared by the skins' app screens (skin_common.cpp).
+void thick(Canvas& cv, int x0, int y0, int x1, int y1, int t, std::uint16_t col);
+std::string fmt_time(std::uint32_t ms);
+std::string ellipsize(Canvas& cv, std::string s, int w); // in the canvas's current font
+std::vector<std::string> wrap_lines(Canvas& cv, const std::string& text, int w, int max_lines);
+void heart(Canvas& cv, int cx, int cy, int r, std::uint16_t col);
+void shape(Canvas& cv, Glyph g, int cx, int cy, int size, Rgb c, Rgb hole);
+const char* day_name(int wday);
+const char* month_name(int mon);
+std::string hm(const std::tm& t, bool h24);
+void spoke(Canvas& cv, int cx, int cy, float a, float r0, float r1, float half_w, std::uint16_t col);
+
+// Each theme's app screens (<theme>_apps.cpp); the skin classes forward to them.
+#define STACKCHAN_APP_SCREENS                                                                   \
+    void tile(const Skin& s, Canvas& cv, Rect r, const TileSpec& t);                             \
+    void list_row(const Skin& s, Canvas& cv, Rect r, const ListRowSpec& row);                    \
+    void toolbar(const Skin& s, Canvas& cv, Rect r);                                             \
+    void notice(const Skin& s, Canvas& cv, const char* text);                                    \
+    void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits);               \
+    void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits);                  \
+    void camera(const Skin& s, Canvas& cv, const CameraView& v, CameraHits& hits);               \
+    void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits);
+namespace luna {
+STACKCHAN_APP_SCREENS
+}
+namespace aqua { // g: Graphite
+void tile(const Skin& s, Canvas& cv, Rect r, const TileSpec& t, bool g);
+void bevel_button(Canvas& cv, Rect r, const char* label, bool primary, bool g);
+void list_row(const Skin& s, Canvas& cv, Rect r, const ListRowSpec& row, bool g);
+void toolbar(const Skin& s, Canvas& cv, Rect r, bool g);
+void notice(const Skin& s, Canvas& cv, const char* text, bool g);
+void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits, bool g);
+void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits, bool g);
+void camera(const Skin& s, Canvas& cv, const CameraView& v, CameraHits& hits, bool g);
+void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits, bool g);
+}
+namespace term {
+STACKCHAN_APP_SCREENS
+void glyph(Canvas& cv, Glyph g, int cx, int cy, int size, Rgb c);
+void picture(Canvas& cv, Rect r);
+}
+#undef STACKCHAN_APP_SCREENS
+
+// The overrides a skin class adds to use its theme's app screens.
+#define STACKCHAN_APP_OVERRIDES(ns)                                                                                  \
+    void tile(Canvas& cv, Rect r, const TileSpec& t) const override { ns::tile(*this, cv, r, t); }                 \
+    void list_row(Canvas& cv, Rect r, const ListRowSpec& row) const override { ns::list_row(*this, cv, r, row); }  \
+    void toolbar(Canvas& cv, Rect r) const override { ns::toolbar(*this, cv, r); }                                 \
+    void notice(Canvas& cv, const char* text) const override { ns::notice(*this, cv, text); }                      \
+    void player(Canvas& cv, const PlayerView& v, PlayerHits& h) const override { ns::player(*this, cv, v, h); }    \
+    void clock(Canvas& cv, const ClockView& v, ClockHits& h) const override { ns::clock(*this, cv, v, h); }        \
+    void camera(Canvas& cv, const CameraView& v, CameraHits& h) const override { ns::camera(*this, cv, v, h); }    \
+    void gallery(Canvas& cv, const GalleryView& v, GalleryHits& h) const override { ns::gallery(*this, cv, v, h); }
 
 } // namespace stackchan::ui::detail

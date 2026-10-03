@@ -209,10 +209,22 @@ public:
         }
     }
 
+    // A capsule when it's bar-sized; a big target gets the square bevel button.
     void button(Canvas& cv, int x, int y, int w, int h, const char* label, bool primary) const override
     {
-        gel(cv, x, y + (h - 24) / 2, w, label, primary, kAquaB15);
+        if (h >= 34) aqua::bevel_button(cv, Rect{x, y, w, h}, label, primary, g_);
+        else gel(cv, x, y + (h - 24) / 2, w, label, primary, kAquaB15);
     }
+
+    // ---- app screens (aqua_apps.cpp) ----
+    void tile(Canvas& cv, Rect r, const TileSpec& t) const override { aqua::tile(*this, cv, r, t, g_); }
+    void list_row(Canvas& cv, Rect r, const ListRowSpec& row) const override { aqua::list_row(*this, cv, r, row, g_); }
+    void toolbar(Canvas& cv, Rect r) const override { aqua::toolbar(*this, cv, r, g_); }
+    void notice(Canvas& cv, const char* text) const override { aqua::notice(*this, cv, text, g_); }
+    void player(Canvas& cv, const PlayerView& v, PlayerHits& h) const override { aqua::player(*this, cv, v, h, g_); }
+    void clock(Canvas& cv, const ClockView& v, ClockHits& h) const override { aqua::clock(*this, cv, v, h, g_); }
+    void camera(Canvas& cv, const CameraView& v, CameraHits& h) const override { aqua::camera(*this, cv, v, h, g_); }
+    void gallery(Canvas& cv, const GalleryView& v, GalleryHits& h) const override { aqua::gallery(*this, cv, v, h, g_); }
 
     void toggle(Canvas& cv, int x, int y, bool on) const override
     {

@@ -111,7 +111,7 @@ public:
         ui::skin().background(cv);
         const bool legend = tier() != nullptr && tier()->legend != nullptr;
         screens::draw_header(cv, screens::Header{.title = "LEDs", .back = screens::has_below(*this),
-                                                 .action = legend ? "Legend" : nullptr});
+                                                 .action = legend ? "Legend" : nullptr, .icon = "leds"});
 
         char pct[8];
         std::snprintf(pct, sizeof(pct), "%d%%", bright * 100 / 255);

@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -192,6 +194,113 @@ struct HeaderSpec {
     bool close = true;
     const char* action = nullptr;
     Level action_level = Level::Unknown; // Unknown = a plain button
+    const char* icon = nullptr;          // the app's icon (Luna's title bar), as AppView::icon
+};
+
+// ---- app screens: view data for the screens a skin lays out itself ----------
+//
+// Same features in every theme, each laid out the theme's own way. The screen
+// keeps the data and the touch handling; the skin draws and says where its
+// targets went (hits), so a tap means the same thing whatever the layout.
+
+// Small symbols, drawn in the skin's style (shapes, or text in Terminal).
+enum class Glyph : std::uint8_t {
+    None, Play, Pause, Prev, Next, Rewind, Forward, Back15, Stop, Speaker, Mute, Sun, Heart, HeartOff, Moon,
+    Info, Plus, Minus, Gear, Camera, Photos, Shuffle, Folder, Note, Film, Close, More
+};
+
+// A big touch target: a menu tile, an option, a category.
+struct TileSpec {
+    const char* label = "";
+    const char* sub = nullptr;  // second line, or none
+    const char* icon = nullptr; // art name as AppView::icon ("media_music"...), or none
+    Glyph glyph = Glyph::None;  // or a symbol beside the label
+    Rgb tint;                   // Default's tile colour (the others ignore it unless tinted)
+    bool tinted = false;
+    bool selected = false;      // on / chosen
+    bool enabled = true;
+    bool danger = false;        // destructive (Stop, Delete)
+    bool swatch = false;        // a colour chip beside the label (a light scene)
+    Rgb swatch_rgb;
+};
+
+// A row in a list (media browser, alarms).
+struct ListRowSpec {
+    std::string title, sub, right;
+    bool chevron = false; // opens a folder
+    bool dim = false;     // seen / played
+    int index = 0;        // for striping
+    float progress = -1;  // 0..1 resume bar, or none
+    int thumb = 0;        // px square kept for a thumbnail on the left (0 = none)
+};
+
+constexpr int kPlayerCover = 88; // the player's cover art, px square (fetched at this size)
+
+struct PlayerView {
+    std::string header;         // "Track 3 of 12 - Sleep 14m"
+    std::string title, artist, info;
+    Level info_level = Level::Ok; // Warn = paused, Crit = error, Unknown = loading
+    bool video = false;           // chrome over a picture: leave the middle alone
+    bool has_back = false;        // a screen below (the browser)
+    bool scrubbing = false;
+    bool favorite = false;
+    std::uint32_t pos_ms = 0, dur_ms = 0;
+    Glyph controls[3] = {Glyph::Prev, Glyph::Play, Glyph::Next};
+    bool enabled[3] = {true, true, true};
+    int volume = 0; // 0..100
+    const std::uint8_t* cover = nullptr; // JPEG, kPlayerCover square, or none yet
+    std::size_t cover_len = 0;
+};
+struct PlayerHits {
+    Rect back, more, close, cover;
+    Rect seek;            // the drag band
+    int bar_x = 0, bar_w = 1; // the bar inside it: x maps to time
+    Rect ctrl[4];         // controls[0..2], then volume
+    int panel_y = 0;      // video: the controls start here (above: the picture)
+};
+
+struct ClockView {
+    std::tm t{};
+    bool valid = true;    // the time is set
+    bool h24 = false, analog = false;
+    bool night = false;   // dim red for the dark
+    bool ambient = false; // the night clock: no buttons, whole screen
+    std::string line;     // agenda or a missed alarm
+    bool line_alert = false;
+    std::string alarm;    // next alarm ("Tue 7:00 AM"), "" = none on
+    int weather_w = 0;    // the tier's weather chip width (0 = none)
+};
+struct ClockHits {
+    Rect alarms, gear, close;
+    Rect title_close;    // a title bar's close box too, if the theme draws one
+    Rect weather;        // where to draw the chip (w = 0: nowhere)
+    Rgb weather_fg, weather_bg;
+};
+
+struct CameraView {
+    bool live = false;     // a picture is under the chrome
+    const char* message = nullptr; // no picture: why ("Starting camera...")
+    int countdown = 0;     // 3, 2, 1; 0 = none; -1 = "Smile!"
+    const char* notice = nullptr;
+    bool shutter = true;   // ready to shoot
+};
+struct CameraHits {
+    Rect shutter, close, photos;
+};
+
+// The photo grid: frames, then the screen pushes each thumbnail into image(i).
+struct GalleryView {
+    const char* title = "";
+    bool back = false;
+    int count = 0;         // thumbnails on this page
+    int thumb_w = 80, thumb_h = 60;
+    int page = 0, pages = 1;
+    const char* message = nullptr; // empty / loading / no card
+    const std::vector<std::string>* names = nullptr; // this page's file names, for captions
+};
+struct GalleryHits {
+    static constexpr int kMax = 9;
+    Rect image[kMax]; // where to push each thumbnail (w = 0: not shown)
 };
 
 enum class Font : std::uint8_t { Title, Body, Small, Bold, Number };
@@ -246,6 +355,23 @@ public:
                           LauncherHits& hits) const = 0;
     // Drawn over the face each frame; says where its targets are.
     virtual void hud(Canvas& cv, const HudView& v, HudHits& hits) const = 0;
+
+    // ---- app screens (skin_common.cpp has the Default look of each) ----
+    // `hole`: the colour behind it, for the cut-outs (a moon's bite, a gear's hub).
+    virtual void glyph(Canvas& cv, Glyph g, int cx, int cy, int size, Rgb c, Rgb hole = {}) const;
+    virtual void tile(Canvas& cv, Rect r, const TileSpec& t) const;
+    virtual void list_row(Canvas& cv, Rect r, const ListRowSpec& row) const;
+    // A bar along the bottom (camera, stickers): its background.
+    virtual void toolbar(Canvas& cv, Rect r) const;
+    // A short notice in a box over whatever is there ("Saving...").
+    virtual void notice(Canvas& cv, const char* text) const;
+    virtual void player(Canvas& cv, const PlayerView& v, PlayerHits& hits) const;
+    virtual void clock(Canvas& cv, const ClockView& v, ClockHits& hits) const;
+    virtual void camera(Canvas& cv, const CameraView& v, CameraHits& hits) const;
+    virtual void gallery(Canvas& cv, const GalleryView& v, GalleryHits& hits) const;
+    // After the screen pushed photos / covers into r: Terminal re-inks them in
+    // phosphor. The others leave pictures alone.
+    virtual void picture(Canvas& /*cv*/, Rect /*r*/) const {}
 
     // A pass over the finished frame (Terminal's CRT); screens call it last.
     virtual void finish(Canvas& /*cv*/) const {}

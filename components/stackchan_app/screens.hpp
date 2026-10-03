@@ -143,6 +143,7 @@ struct Header {
     const char* action = nullptr;   // one labelled button left of close
     std::uint16_t action_bg = 0;    // 0 = the default blue (Default theme)
     ui::Level action_level = ui::Level::Unknown; // themes colour the action by this
+    const char* icon = nullptr;     // the app's icon (Luna's title bar), as AppView::icon
 };
 // A colour / font for screens that predate themes: the skin's token, or the
 // Default literal they always used (so Default looks exactly as before).

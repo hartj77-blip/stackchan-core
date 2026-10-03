@@ -53,6 +53,7 @@ public:
         ui::skin().background(cv);
         screens::Header hdr;
         hdr.title = "Home points";
+        hdr.icon = "head";
         hdr.back = true;
         screens::draw_header(cv, hdr);
 
@@ -156,6 +157,7 @@ public:
         ui::skin().background(cv);
         screens::Header hdr;
         hdr.title = "Head";
+        hdr.icon = "head";
         hdr.back = screens::has_below(*this); // opened from Settings
         hdr.action = "Home";
         screens::draw_header(cv, hdr);

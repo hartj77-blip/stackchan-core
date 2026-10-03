@@ -146,6 +146,10 @@ public:
 
     const lgfx::IFont* font(Font f) const override { return f == Font::Number ? kTerm32 : kTerm16; }
 
+    STACKCHAN_APP_OVERRIDES(term)
+    void glyph(Canvas& cv, Glyph g, int x, int y, int size, Rgb c, Rgb) const override { term::glyph(cv, g, x, y, size, c); }
+    void picture(Canvas& cv, Rect r) const override { term::picture(cv, r); }
+
     // ---- widgets ----
 
     void background(Canvas& cv) const override { cv.fillScreen(c565(cv, kBg)); }

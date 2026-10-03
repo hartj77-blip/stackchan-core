@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: BSL-1.0
 
 // Luna: Windows XP's blue theme (title-bar gradient and frame colours as
-// measured by XP.css), working the way XP worked on a small screen (Pocket
-// PC 2003): the start button is in every window's title bar and opens the
-// start menu from anywhere; Explorer's green Back sits on a toolbar; the
-// face is the desktop, with a live taskbar (start, the server's stats, the
-// tray clock for quick settings) and balloon tips. Dashboards are Explorer
-// task-pane panels and Task Manager; problems are Event Viewer.
+// measured by XP.css). The face is the desktop: the taskbar along the bottom
+// (start, the open thing, the tray clock for quick settings) and balloon
+// tips. Start lives only there, as on XP; every app is a maximised window
+// whose title bar carries the app's icon, Explorer's green Back and the red
+// close box. Dashboards are Explorer task-pane panels and Task Manager;
+// problems are Event Viewer; the player is Windows Media Player, the clock
+// the Date and Time dialog, photos My Pictures.
 // Text is crisp (1-bit) like XP without ClearType, sized for a 2" screen.
 
 #include <algorithm>
@@ -44,8 +45,10 @@ Rgb level_rgb(Level l)
     }
 }
 
+} // namespace
+
 // XP's message icons: error, warning, information; ok gets a green check.
-void xp_icon(Canvas& cv, int cx, int cy, Level l)
+void luna_xp_icon(Canvas& cv, int cx, int cy, Level l)
 {
     const std::uint16_t white = c565(cv, hex(0xFFFFFF));
     if (l == Level::Crit) {
@@ -67,6 +70,10 @@ void xp_icon(Canvas& cv, int cx, int cy, Level l)
     }
 }
 
+namespace {
+
+void xp_icon(Canvas& cv, int cx, int cy, Level l) { luna_xp_icon(cv, cx, cy, l); }
+
 bool is_range(const char* a)
 {
     return a != nullptr && (std::strcmp(a, "1h") == 0 || std::strcmp(a, "24h") == 0 || std::strcmp(a, "7d") == 0);
@@ -80,8 +87,6 @@ public:
     Rect close_hit() const override { return {kW - 48, 0, 48, 44}; }
     Rect back_hit() const override { return back_; }
     Rect action_hit() const override { return action_; }
-    // The start button in every title bar opens the start menu.
-    Rect menu_hit() const override { return {0, 0, kStartW + 6, 40}; }
     Rgb face_fg() const override { return hex(0xFFFFFF); }
     Rgb face_bg() const override { return hex(0x004E98); }
     bool draws_battery() const override { return true; }
@@ -121,9 +126,23 @@ public:
         return kLuna15;
     }
 
+    STACKCHAN_APP_OVERRIDES(luna)
+
     // ---- widgets ----
 
     void background(Canvas& cv) const override { cv.fillScreen(c565(cv, kBeige)); }
+
+    // The window's own icon, 20 px, at the left of its title bar.
+    void window_icon(Canvas& cv, const char* icon, int x, int y) const
+    {
+        char name[40];
+        std::snprintf(name, sizeof(name), "luna_icon_%s_s", icon != nullptr ? icon : "");
+        if (icon != nullptr && blit(cv, name, x - 2, y - 2)) return;
+        // No icon of its own: a little window.
+        cv.fillRect(x + 1, y + 2, 17, 15, c565(cv, hex(0xFFFFFF)));
+        cv.drawRect(x + 1, y + 2, 17, 15, c565(cv, hex(0x0A246A)));
+        cv.fillRect(x + 2, y + 3, 15, 4, c565(cv, hex(0x2A63D8)));
+    }
 
     // Explorer's Back: a green disc with a white arrow, and the word.
     void back_button(Canvas& cv, int x, int y, Rgb word) const
@@ -135,15 +154,15 @@ public:
         put(cv, kLunaB13, "Back", x + 26, y + 12, word);
     }
 
-    // One title bar for every screen, 30 px:
-    //   [start] [<- Back] Title ........ [action] [X]
+    // One title bar for every window, 30 px:
+    //   [icon] [<- Back] Title ........ [action] [X]
     // The range tabs of a dashboard page get a toolbar row under it.
     void header(Canvas& cv, const HeaderSpec& h) const override
     {
         vgrad(cv, 0, 0, kW, kBarH, kTitleStops, 7);
-        blit(cv, "luna_start", 0, 0); // tap for the start menu, from any screen
         back_ = action_ = {};
-        int x = kStartW + 6, right = kW - 6;
+        window_icon(cv, h.icon, 5, 5);
+        int x = 30, right = kW - 6;
         if (h.close) {
             blit(cv, "luna_cap_close", kW - 26, 4);
             right = kW - 32;
