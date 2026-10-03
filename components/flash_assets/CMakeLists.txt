@@ -1,3 +1,6 @@
+# The core repo root (tools/ and assets/ live there, shared by every firmware).
+get_filename_component(_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
 idf_component_register(
     SRCS "flash_assets.cpp"
     INCLUDE_DIRS "include"
@@ -14,7 +17,7 @@ target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
 # they stay in lockstep with the M5GFX submodule.
 idf_component_get_property(_m5gfx_dir M5GFX COMPONENT_DIR)
 set(_japan_c "${_m5gfx_dir}/src/lgfx/Fonts/IPA/lgfx_font_japan.c")
-set(_pack "${PROJECT_DIR}/tools/pack_assets.py")
+set(_pack "${_CORE_DIR}/tools/pack_assets.py")
 set(_image "${CMAKE_BINARY_DIR}/assets.bin")
 
 partition_table_get_partition_info(_assets_size "--partition-name assets" "size")

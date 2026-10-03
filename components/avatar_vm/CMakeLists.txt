@@ -1,3 +1,6 @@
+# The core repo root (tools/ and assets/ live there, shared by every firmware).
+get_filename_component(_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
 idf_component_register(
     SRCS
         "decoder.cpp"
@@ -20,8 +23,8 @@ target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
 find_program(NODE_EXECUTABLE NAMES node REQUIRED
     DOC "Node.js (>= 18) used to compile the avatar DSL at build time")
 
-set(_AVATAR_DSL_DIR "${PROJECT_DIR}/tools/avatar_dsl")
-set(_AVATAR_DSL_SRC "${PROJECT_DIR}/assets/default_face.avdsl")
+set(_AVATAR_DSL_DIR "${_CORE_DIR}/tools/avatar_dsl")
+set(_AVATAR_DSL_SRC "${_CORE_DIR}/assets/default_face.avdsl")
 set(_AVATAR_DSL_CLI "${_AVATAR_DSL_DIR}/cli.mjs")
 set(_AVATAR_DSL_OUT "${CMAKE_CURRENT_BINARY_DIR}/default_face.avbc")
 
