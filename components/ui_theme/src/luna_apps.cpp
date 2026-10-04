@@ -173,6 +173,22 @@ void toolbar(const Skin&, Canvas& cv, Rect r)
     cv.drawFastHLine(r.x, r.y + 1, r.w, c565(cv, kWhite));
 }
 
+// A small XP window: the blue title bar with its red close box, a beige body.
+Rect sheet(const Skin& s, Canvas& cv, Rect r, const char* title)
+{
+    constexpr int kTitleH = 28;
+    cv.fillRect(r.x, r.y, r.w, r.h, c565(cv, hex(0x0831D9)));
+    static const Stop kTitle[] = {{0, hex(0x0997FF)}, {0.1f, hex(0x0053EE)}, {0.9f, hex(0x0066FF)}, {1, hex(0x003DD7)}};
+    vgrad(cv, r.x, r.y, r.w, kTitleH, kTitle, 4);
+    put(cv, kLunaB13, title, r.x + 10, r.y + kTitleH / 2, kWhite);
+    const int bx = r.x + r.w - 26, by = r.y + 4;
+    cv.fillSmoothRoundRect(bx, by, 21, 21, 3, c565(cv, kWhite));
+    cv.fillSmoothRoundRect(bx + 1, by + 1, 19, 19, 3, c565(cv, hex(0xE0512B)));
+    s.glyph(cv, Glyph::Close, bx + 10, by + 10, 11, kWhite, hex(0xE0512B));
+    cv.fillRect(r.x + 3, r.y + kTitleH, r.w - 6, r.h - kTitleH - 3, c565(cv, kBeige));
+    return {r.x + 9, r.y + kTitleH + 5, r.w - 18, r.h - kTitleH - 12};
+}
+
 void notice(const Skin&, Canvas& cv, const char* text)
 {
     cv.setFont(kLunaB13);
@@ -213,13 +229,21 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits)
             put(cv, kLunaTitle, lines[i].c_str(), kTextX, kCoverY + 26 + int(i) * 19, kWhite);
         }
         const int ay = kCoverY + 26 + int(std::max<std::size_t>(lines.size(), 1)) * 19 + 2;
+        // Artist and album make room for the details button at their right.
+        constexpr int kInfoX = kW - 46, kInfoY = 96, kInfoW = 40, kInfoH = 36;
+        const int lw = kInfoX - 6 - kTextX;
         cv.setFont(kLuna15);
-        if (!v.artist.empty()) put(cv, kLuna15, ellipsize(cv, v.artist, tw).c_str(), kTextX, ay, hex(0x9BC0FF));
+        if (!v.artist.empty()) put(cv, kLuna15, ellipsize(cv, v.artist, lw).c_str(), kTextX, ay, hex(0x9BC0FF));
         const Rgb ic = v.info_level == Level::Crit   ? hex(0xFF7A66)
                        : v.info_level == Level::Warn ? hex(0xFFC24A)
                                                      : hex(0xB0B8C8);
         cv.setFont(kLuna13);
-        if (!v.info.empty()) put(cv, kLuna13, ellipsize(cv, v.info, tw).c_str(), kTextX, ay + 19, ic);
+        if (!v.info.empty()) put(cv, kLuna13, ellipsize(cv, v.info, lw).c_str(), kTextX, ay + 19, ic);
+        static const Stop kBtn[] = {{0, hex(0x5A7FC8)}, {0.5f, hex(0x26478E)}, {1, hex(0x18306A)}};
+        cv.fillSmoothRoundRect(kInfoX, kInfoY, kInfoW, kInfoH, 6, c565(cv, hex(0x8FB0EC)));
+        vgrad(cv, kInfoX + 1, kInfoY + 1, kInfoW - 2, kInfoH - 2, kBtn, 3);
+        s.glyph(cv, Glyph::Info, kInfoX + kInfoW / 2, kInfoY + kInfoH / 2, 22, kWhite, hex(0x26478E));
+        hits.details = {kInfoX - 10, kInfoY - 8, kW - kInfoX + 10, kBar - kInfoY + 8};
     }
     s.header(cv, HeaderSpec{v.video ? v.title.c_str() : "Now Playing", v.has_back, true, "More", Level::Unknown, "media"});
     hits.back = v.has_back ? s.back_hit() : Rect{};

@@ -72,7 +72,8 @@ void spoke(Canvas& cv, int cx, int cy, float a, float r0, float r1, float half_w
     void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits);               \
     void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits);                  \
     void camera(const Skin& s, Canvas& cv, const CameraView& v, CameraHits& hits);               \
-    void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits);
+    void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits);            \
+    Rect sheet(const Skin& s, Canvas& cv, Rect r, const char* title);
 namespace luna {
 STACKCHAN_APP_SCREENS
 bool level(const Skin& s, Canvas& cv, bool light, int pct);
@@ -88,6 +89,7 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits, bo
 void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits, bool g);
 void camera(const Skin& s, Canvas& cv, const CameraView& v, CameraHits& hits, bool g);
 void gallery(const Skin& s, Canvas& cv, const GalleryView& v, GalleryHits& hits, bool g);
+Rect sheet(const Skin& s, Canvas& cv, Rect r, const char* title, bool g);
 }
 namespace term {
 STACKCHAN_APP_SCREENS
@@ -107,6 +109,7 @@ bool level(const Skin& s, Canvas& cv, bool light, int pct);
     void clock(Canvas& cv, const ClockView& v, ClockHits& h) const override { ns::clock(*this, cv, v, h); }        \
     void camera(Canvas& cv, const CameraView& v, CameraHits& h) const override { ns::camera(*this, cv, v, h); }    \
     void gallery(Canvas& cv, const GalleryView& v, GalleryHits& h) const override { ns::gallery(*this, cv, v, h); } \
-    bool level(Canvas& cv, bool light, int pct) const override { return ns::level(*this, cv, light, pct); }
+    bool level(Canvas& cv, bool light, int pct) const override { return ns::level(*this, cv, light, pct); }        \
+    Rect sheet(Canvas& cv, Rect r, const char* title) const override { return ns::sheet(*this, cv, r, title); }
 
 } // namespace stackchan::ui::detail

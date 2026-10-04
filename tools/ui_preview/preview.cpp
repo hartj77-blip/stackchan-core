@@ -202,6 +202,52 @@ int main(int argc, char** argv)
             player(false, false, false);
             if (!s.level(cv, false, 65)) cv.fillRect(250, 50, 60, 140, cv.color565(40, 40, 40));
         });
+        // The player's sheets (Roombot's media_screens.cpp draws the same).
+        auto level_rows = [&](Rect in, int n) {
+            const ui::Rgb fg = s.ink(ui::Ink::Text);
+            const int rh = (in.h - (n - 1) * 8) / n;
+            for (int r = 0; r < n; ++r) {
+                const int y = in.y + r * (rh + 8), sw = in.w - 2 * (64 + 8), sx = in.x + 72;
+                s.button(cv, in.x, y, 64, rh, "", false);
+                s.glyph(cv, ui::Glyph::Minus, in.x + 32, y + rh / 2, 24, fg);
+                s.button(cv, in.x + in.w - 64, y, 64, rh, "", false);
+                s.glyph(cv, ui::Glyph::Plus, in.x + in.w - 32, y + rh / 2, 24, fg);
+                cv.setFont(s.font(ui::Font::Bold));
+                cv.setTextColor(ui::c565(cv, fg));
+                cv.setTextDatum(lgfx::textdatum_t::middle_center);
+                cv.drawString(r == 0 ? "Volume  70%" : "Screen  45%", sx + sw / 2, y + rh / 2 - 13);
+                s.slider(cv, sx, y + rh / 2 + 2, sw, std::min(26, rh / 2 - 4), r == 0 ? 0.7f : 0.45f, "");
+            }
+            cv.setTextDatum(lgfx::textdatum_t::top_left);
+        };
+        shot("23_sheet_volume", [&] {
+            player(false, false, false);
+            level_rows(s.sheet(cv, Rect{4, 240 - 4 - 110, 312, 110}, "Volume"), 1);
+        });
+        shot("24_sheet_volume_video", [&] {
+            player(false, false, true);
+            level_rows(s.sheet(cv, Rect{4, 240 - 4 - 168, 312, 168}, "Volume and screen"), 2);
+        });
+        shot("25_sheet_details", [&] {
+            player(false, false, false);
+            const Rect in = s.sheet(cv, Rect{4, 240 - 4 - 146, 312, 146}, "Details");
+            const char* rows[][2] = {{"Artist", "Tedeschi Trucks Band"}, {"Album", "Revelator"},
+                                     {"Year", "2011  -  Track 4"}, {"Played", "12 times"}, {"Format", "flac  1024 kbps  44.1 kHz"}};
+            const Rect heart{in.x + in.w - 60, in.y + (in.h - 60) / 2, 60, 60};
+            cv.setFont(s.font(ui::Font::Body));
+            cv.setTextDatum(lgfx::textdatum_t::middle_left);
+            const int pitch = std::min(22, in.h / 5);
+            for (int i = 0; i < 5; ++i) {
+                const int y = in.y + pitch / 2 + i * pitch;
+                cv.setTextColor(ui::c565(cv, s.ink(ui::Ink::Dim)));
+                cv.drawString(rows[i][0], in.x + 2, y);
+                cv.setTextColor(ui::c565(cv, s.ink(ui::Ink::Text)));
+                cv.drawString(rows[i][1], in.x + 64, y);
+            }
+            s.button(cv, heart.x, heart.y, 60, 60, "", false); // not a favourite yet: the outline
+            s.glyph(cv, ui::Glyph::HeartOff, heart.x + 30, heart.y + 30, 30, s.ink(ui::Ink::Text), s.ink(ui::Ink::Surface));
+            cv.setTextDatum(lgfx::textdatum_t::top_left);
+        });
         shot("07_player_scrub", [&] { player(false, true, false); });
         shot("08_player_video", [&] { player(false, false, true); });
         auto clock = [&](bool analog, bool night, bool ambient) {

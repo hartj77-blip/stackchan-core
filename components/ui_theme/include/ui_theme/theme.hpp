@@ -253,6 +253,7 @@ struct PlayerView {
 };
 struct PlayerHits {
     Rect back, more, close, cover;
+    Rect details;         // the track's details (w = 0: not shown, e.g. over a film)
     Rect seek;            // the drag band
     int bar_x = 0, bar_w = 1; // the bar inside it: x maps to time
     Rect ctrl[4];         // controls[0..2], then volume
@@ -352,6 +353,7 @@ public:
     virtual void header(Canvas& cv, const HeaderSpec& h) const = 0;
     virtual void button(Canvas& cv, int x, int y, int w, int h, const char* label, bool primary) const = 0;
     virtual void toggle(Canvas& cv, int x, int y, bool on) const = 0; // fits 56 x 30
+    // label nullptr: the theme's default (Terminal prints the %); "": the track alone, full width.
     virtual void slider(Canvas& cv, int x, int y, int w, int h, float frac, const char* label) const = 0;
     virtual void segmented(Canvas& cv, int x, int y, int w, int h, const char* const* labels, int n,
                            int selected) const = 0;
@@ -381,6 +383,10 @@ public:
     virtual void clock(Canvas& cv, const ClockView& v, ClockHits& hits) const;
     virtual void camera(Canvas& cv, const CameraView& v, CameraHits& hits) const;
     virtual void gallery(Canvas& cv, const GalleryView& v, GalleryHits& hits) const;
+    // A panel over part of a screen (the player's volume and details): the
+    // theme's frame titled `title`, with a close mark in its title strip.
+    // Returns the inside, where the screen draws. A tap outside closes it.
+    virtual Rect sheet(Canvas& cv, Rect r, const char* title) const;
     // The volume / brightness overlay while sliding on the player (light =
     // brightness, else volume; pct 0..100). False: the screen draws its own.
     virtual bool level(Canvas& /*cv*/, bool /*light*/, int /*pct*/) const { return false; }

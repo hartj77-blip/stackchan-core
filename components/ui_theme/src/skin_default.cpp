@@ -169,7 +169,7 @@ public:
         cv.fillRoundRect(x, y, w, h, 8, cv.color565(40, 44, 54));
         const int f = int(frac * float(w));
         if (f > 0) cv.fillRoundRect(x, y, std::max(16, f), h, 8, cv.color565(90, 140, 220));
-        if (label == nullptr) {
+        if (label == nullptr || label[0] == '\0') {
             const int hx = std::clamp(x + f, x + 5, x + w - 5);
             cv.fillRoundRect(hx - 3, y + 5, 6, h - 10, 3, cv.color565(245, 245, 245));
         } else {

@@ -257,6 +257,16 @@ void toolbar(const Skin&, Canvas& cv, Rect r)
     cv.drawFastHLine(r.x, r.y, r.w, c565(cv, kFaint));
 }
 
+// A box drawn over the screen, its title in the top border, [x] at the right.
+Rect sheet(const Skin&, Canvas& cv, Rect r, const char* title)
+{
+    cv.fillRect(r.x, r.y, r.w, r.h, c565(cv, kBg));
+    box_px(cv, r.x + 2, r.y + 8, r.w - 4, r.h - 10, kFg, lower(title));
+    cv.fillRect(r.x + r.w - 44, r.y + 7, 34, 3, c565(cv, kBg));
+    put(cv, kTerm16, "[x]", r.x + r.w - 27, r.y + 9, kDim, lgfx::textdatum_t::middle_center);
+    return {r.x + 10, r.y + 22, r.w - 20, r.h - 30};
+}
+
 void notice(const Skin&, Canvas& cv, const char* text)
 {
     const std::string s = lower(text);
@@ -296,8 +306,13 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits)
         const auto lines = wrap_lines(cv, lower(v.title), cols * kCw, 2);
         for (std::size_t i = 0; i < lines.size(); ++i) t(cv, lines[i], col, 3 + int(i), kTitle);
         t(cv, cut(lower(v.artist), cols), col, 5, kFg);
-        if (!err && !paused) t(cv, cut(lower(v.info), cols), col, 6, kDim);
-        else if (err) t(cv, cut(lower(v.info), cols), col, 6, kRed);
+        // The album line makes room for the details key at its right.
+        const int x = cx(31), y = cy(6) + 2, w = 8 * kCw - 4, h = 34;
+        if (!err && !paused) t(cv, cut(lower(v.info), cols - 9), col, 6, kDim);
+        else if (err) t(cv, cut(lower(v.info), cols - 9), col, 6, kRed);
+        cv.drawRoundRect(x, y, w, h, 4, c565(cv, kDim));
+        put(cv, kTerm16, "info", x + w / 2, y + h / 2, kTitle, lgfx::textdatum_t::middle_center);
+        hits.details = {x - 6, y - 10, kW - x + 6, h + 14};
     } else {
         cv.fillRect(0, 0, kW, kCh, c565(cv, kBg));
         cv.fillRect(0, cy(9) - 6, kW, kH - cy(9) + 6, c565(cv, kBg));

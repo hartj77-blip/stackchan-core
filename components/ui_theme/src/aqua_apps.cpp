@@ -200,6 +200,22 @@ void toolbar(const Skin&, Canvas& cv, Rect r, bool)
     cv.drawFastHLine(r.x, r.y + 1, r.w, c565(cv, hex(0xF8F8F8)));
 }
 
+// A sheet sliding out of the window: light grey, a drop shadow, the title
+// centred in bold, a round grey close button at the right.
+Rect sheet(const Skin& s, Canvas& cv, Rect r, const char* title, bool)
+{
+    constexpr int kTitleH = 30;
+    cv.fillSmoothRoundRect(r.x + 2, r.y + 4, r.w, r.h, 10, c565(cv, hex(0x555555)));
+    cv.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 10, c565(cv, hex(0x8A8A8A)));
+    cv.fillSmoothRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 9, c565(cv, hex(0xECECEC)));
+    cv.drawFastHLine(r.x + 8, r.y + kTitleH, r.w - 16, c565(cv, hex(0xC4C4C4)));
+    put(cv, kAquaB15, title, r.x + r.w / 2, r.y + kTitleH / 2 + 1, kText, lgfx::textdatum_t::middle_center);
+    const int cx = r.x + r.w - 20, cy = r.y + kTitleH / 2;
+    cv.fillSmoothCircle(cx, cy, 9, c565(cv, hex(0x9A9A9A)));
+    s.glyph(cv, Glyph::Close, cx, cy, 9, kWhite, hex(0x9A9A9A));
+    return {r.x + 8, r.y + kTitleH + 2, r.w - 16, r.h - kTitleH - 8};
+}
+
 // A sheet-like panel in the middle.
 void notice(const Skin&, Canvas& cv, const char* text, bool)
 {
@@ -264,6 +280,11 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits, bo
     gel(cv, kW - 62 - 58, 4, 52, nullptr, false, g);
     s.glyph(cv, Glyph::More, kW - 62 - 32, 16, 14, hex(0x202020));
     hits.more = {kW - 62 - 64, 0, 60, 40};
+    if (!v.video) { // the track's details, beside "..."
+        gel(cv, kW - 62 - 58 - 58, 4, 52, nullptr, false, g);
+        s.glyph(cv, Glyph::Info, kW - 62 - 58 - 32, 16, 13, hex(0x202020), hex(0xE8E8E8));
+        hits.details = {kW - 62 - 64 - 58, 0, 58, 40};
+    }
     gel(cv, kW - 62, 4, 56, "Done", true, g);
     hits.close = {kW - 66, 0, 66, 40};
     if (v.video) {

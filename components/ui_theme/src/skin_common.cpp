@@ -290,6 +290,18 @@ void Skin::notice(Canvas& cv, const char* text) const
     put(cv, &fonts::FreeSansBold9pt7b, text, kW / 2, kH / 2, {250, 250, 250}, lgfx::textdatum_t::middle_center);
 }
 
+// A raised panel: the title on the left, a close cross on the right.
+Rect Skin::sheet(Canvas& cv, Rect r, const char* title) const
+{
+    constexpr int kTitleH = 30;
+    cv.fillRoundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 14, c(cv, 0, 0, 0));
+    cv.fillRoundRect(r.x, r.y, r.w, r.h, 12, c(cv, 30, 33, 42));
+    cv.drawRoundRect(r.x, r.y, r.w, r.h, 12, c(cv, 70, 76, 92));
+    put(cv, &fonts::FreeSansBold9pt7b, title, r.x + 14, r.y + kTitleH / 2 + 1, {200, 204, 214});
+    shape(cv, Glyph::Close, r.x + r.w - 22, r.y + kTitleH / 2, 16, {150, 155, 170}, {30, 33, 42});
+    return {r.x + 8, r.y + kTitleH, r.w - 16, r.h - kTitleH - 8};
+}
+
 // ---- the player ------------------------------------------------------------------
 //   [<]  Track 3 of 12 - Sleep 14m   [...][X]
 //   [cover]  Title, two lines / Artist / Album or state
@@ -338,17 +350,23 @@ void Skin::player(Canvas& cv, const PlayerView& v, PlayerHits& hits) const
             put(cv, &fonts::FreeSansBold12pt7b, lines[i].c_str(), kTextX, kCoverY + int(i) * 25, {240, 240, 245},
                 lgfx::textdatum_t::top_left);
         }
+        // Artist and album make room for the details button at their right.
+        constexpr int kInfoX = kW - 52, kInfoY = kCoverY + 2 * 25 + 2, kInfoW = 46, kInfoH = 38;
+        const int line_w = kInfoX - 6 - kTextX;
         cv.setFont(&fonts::FreeSans9pt7b);
-        int y = kCoverY + 2 * 25 + 2;
+        int y = kInfoY;
         if (!v.artist.empty()) {
-            put(cv, &fonts::FreeSans9pt7b, ellipsize(cv, v.artist, text_w).c_str(), kTextX, y, {140, 190, 245},
+            put(cv, &fonts::FreeSans9pt7b, ellipsize(cv, v.artist, line_w).c_str(), kTextX, y, {140, 190, 245},
                 lgfx::textdatum_t::top_left);
             y += 19;
         }
         const Rgb ic = v.info_level == Level::Crit   ? Rgb{255, 120, 100}
                        : v.info_level == Level::Warn ? Rgb{235, 200, 90}
                                                      : Rgb{150, 155, 170};
-        if (!v.info.empty()) put(cv, &fonts::FreeSans9pt7b, ellipsize(cv, v.info, text_w).c_str(), kTextX, y, ic, lgfx::textdatum_t::top_left);
+        if (!v.info.empty()) put(cv, &fonts::FreeSans9pt7b, ellipsize(cv, v.info, line_w).c_str(), kTextX, y, ic, lgfx::textdatum_t::top_left);
+        cv.fillRoundRect(kInfoX, kInfoY - 4, kInfoW, kInfoH, 10, btn_bg);
+        shape(cv, Glyph::Info, kInfoX + kInfoW / 2, kInfoY - 4 + kInfoH / 2, 24, fg, {50, 54, 66});
+        hits.details = {kInfoX - 8, kInfoY - 12, kW - kInfoX + 8, kPanelY - kInfoY + 12};
     }
 
     // Header: [<] status [...] [X]

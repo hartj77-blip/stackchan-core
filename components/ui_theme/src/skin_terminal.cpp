@@ -202,7 +202,8 @@ public:
     void slider(Canvas& cv, int x, int y, int w, int h, float frac, const char* label) const override
     {
         cv.fillRect(x, y, w, h, c565(cv, kBg));
-        const int cells = std::max(4, (w - 48) / kCw);
+        const bool bare = label != nullptr && label[0] == '\0'; // "": the cells only
+        const int cells = std::max(4, (bare ? w : w - 48) / kCw);
         const int n = int(std::lround(std::clamp(frac, 0.0f, 1.0f) * cells));
         const int ty = y + h / 2 - kCh / 2;
         for (int i = 0; i < cells; ++i) {
@@ -211,7 +212,7 @@ public:
         }
         char pct[16];
         std::snprintf(pct, sizeof(pct), "%3d%%", int(std::lround(frac * 100)));
-        put(cv, kTerm16, label != nullptr ? label : pct, x + w, y + h / 2, kTitle, lgfx::textdatum_t::middle_right);
+        if (!bare) put(cv, kTerm16, label != nullptr ? label : pct, x + w, y + h / 2, kTitle, lgfx::textdatum_t::middle_right);
     }
 
     void segmented(Canvas& cv, int x, int y, int w, int h, const char* const* labels, int n, int sel) const override

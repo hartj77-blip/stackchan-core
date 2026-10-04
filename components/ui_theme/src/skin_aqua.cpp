@@ -228,6 +228,7 @@ public:
     void clock(Canvas& cv, const ClockView& v, ClockHits& h) const override { aqua::clock(*this, cv, v, h, g_); }
     void camera(Canvas& cv, const CameraView& v, CameraHits& h) const override { aqua::camera(*this, cv, v, h, g_); }
     void gallery(Canvas& cv, const GalleryView& v, GalleryHits& h) const override { aqua::gallery(*this, cv, v, h, g_); }
+    Rect sheet(Canvas& cv, Rect r, const char* title) const override { return aqua::sheet(*this, cv, r, title, g_); }
 
     void toggle(Canvas& cv, int x, int y, bool on) const override
     {
@@ -238,14 +239,14 @@ public:
     void slider(Canvas& cv, int x, int y, int w, int h, float frac, const char* label) const override
     {
         frac = std::clamp(frac, 0.0f, 1.0f);
-        const int tw = label != nullptr ? w - 52 : w;
+        const int tw = label != nullptr && label[0] != '\0' ? w - 52 : w;
         const int cy = y + h / 2;
         cv.fillSmoothRoundRect(x, cy - 3, tw, 6, 3, c565(cv, hex(0x9C9C9C)));
         cv.fillSmoothRoundRect(x + 1, cy - 2, tw - 2, 4, 2, c565(cv, hex(0xE4E4E4)));
         const int fx = int(frac * (tw - 16));
         cv.fillSmoothRoundRect(x + 1, cy - 2, std::max(fx + 8, 4), 4, 2, c565(cv, g_ ? hex(0xA3AEB9) : hex(0x6FA6EE)));
         blit(cv, g_ ? "aqua_thumb_graphite" : "aqua_thumb_blue", x + fx, cy - 12);
-        if (label != nullptr) put(cv, kAquaB15, label, x + w, cy, kText, lgfx::textdatum_t::middle_right);
+        if (tw != w) put(cv, kAquaB15, label, x + w, cy, kText, lgfx::textdatum_t::middle_right);
     }
 
     void segmented(Canvas& cv, int x, int y, int w, int h, const char* const* labels, int n, int sel) const override

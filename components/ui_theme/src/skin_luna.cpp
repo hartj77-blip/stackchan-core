@@ -241,7 +241,7 @@ public:
     void slider(Canvas& cv, int x, int y, int w, int h, float frac, const char* label) const override
     {
         frac = std::clamp(frac, 0.0f, 1.0f);
-        const int tw = label != nullptr ? w - 48 : w;
+        const int tw = label != nullptr && label[0] != '\0' ? w - 48 : w;
         const int cy = y + h / 2 - 3;
         cv.fillRect(x, cy, tw, 2, c565(cv, hex(0x9D9C99)));
         cv.drawFastHLine(x, cy + 2, tw, c565(cv, hex(0xFFFFFF)));
@@ -252,7 +252,7 @@ public:
         vgrad(cv, tx + 1, cy - 7, 9, 13, kThumb, 3);
         cv.fillTriangle(tx, cy + 6, tx + 10, cy + 6, tx + 5, cy + 10, c565(cv, hex(0x1C5180)));
         cv.fillTriangle(tx + 1, cy + 6, tx + 9, cy + 6, tx + 5, cy + 9, c565(cv, hex(0x21A121)));
-        if (label != nullptr) put(cv, kLunaB13, label, x + w, y + h / 2, kText, lgfx::textdatum_t::middle_right);
+        if (tw != w) put(cv, kLunaB13, label, x + w, y + h / 2, kText, lgfx::textdatum_t::middle_right);
     }
 
     // Option buttons, XP's choice control.
