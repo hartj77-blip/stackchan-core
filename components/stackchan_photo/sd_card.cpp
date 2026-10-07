@@ -93,7 +93,7 @@ tl::expected<void, Error> mount()
     slot.host_id = static_cast<spi_host_device_t>(host.slot);
     esp_vfs_fat_sdmmc_mount_config_t mc{};
     mc.format_if_mount_failed = false; // never wipe someone's card
-    mc.max_files = 4;
+    mc.max_files = 6; // a song playing, its cover, a folder listing, an upload
     mc.allocation_unit_size = 16 * 1024;
 
     // The bus is already up (lgfx initialised it for the LCD); this only adds
@@ -110,6 +110,7 @@ tl::expected<void, Error> mount()
              static_cast<unsigned>(g_card->max_freq_khz));
     (void)make_dirs(kStickers);
     (void)make_dirs(kTmp);
+    (void)make_dirs(kMusic);
     clear_dir(kTmp);
     refresh_summary();
     return {};

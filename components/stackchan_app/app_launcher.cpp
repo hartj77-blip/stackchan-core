@@ -136,6 +136,15 @@ std::vector<std::string> app_ids()
     return out;
 }
 
+std::vector<AppInfo> apps()
+{
+    std::vector<AppInfo> out;
+    for (const AppDef& a : g_apps) {
+        if (a.icon != nullptr && a.icon[0] != '\0') out.push_back({a.icon, a.label != nullptr ? a.label : a.icon});
+    }
+    return out;
+}
+
 bool active()
 {
     return g_active.load(std::memory_order_relaxed);

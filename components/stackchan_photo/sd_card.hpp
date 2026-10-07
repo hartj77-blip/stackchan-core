@@ -7,6 +7,7 @@
 //
 //   /sd/photos/                  photo booth shots (IMG_YYYYMMDD_HHMMSS.jpg)
 //   /sd/photos/sticker packs/    one folder per pack of PNG stickers
+//   /sd/music/                   songs (any folders inside), played by stackchan_media
 //   /sd/tmp/                     scratch (cleared at mount)
 //
 // The slot shares the LCD's SPI bus (CoreS3: CS GPIO4; GPIO35 is both the
@@ -32,6 +33,7 @@ inline constexpr const char* kRoot = "/sd";
 inline constexpr const char* kPhotos = "/sd/photos";
 inline constexpr const char* kStickers = "/sd/photos/sticker packs";
 inline constexpr const char* kTmp = "/sd/tmp";
+inline constexpr const char* kMusic = "/sd/music";
 
 enum class Error {
     NoCard,   // nothing answered (or not FAT)

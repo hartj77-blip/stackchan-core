@@ -33,8 +33,8 @@ using remote::send_json;
 // ---- SD card: /api/<tier>/sd?path=/sd/... --------------------------------------
 // GET a folder -> JSON listing (+ free space); GET a file -> its bytes.
 // POST a file (body = bytes, parent folders made); DELETE a file or folder.
-// Lets the PC push sticker packs and pull photos without taking the card out
-// (script/sd_push.py).
+// Lets the PC push music and sticker packs and pull photos without taking
+// the card out (core tools/sd_push.py).
 
 std::string url_decode(const char* s)
 {
@@ -83,6 +83,11 @@ const char* mime_for(const std::string& path)
     if (ends(".png")) return "image/png";
     if (ends(".json")) return "application/json";
     if (ends(".txt")) return "text/plain";
+    if (ends(".mp3")) return "audio/mpeg";
+    if (ends(".m4a") || ends(".aac")) return "audio/mp4";
+    if (ends(".flac")) return "audio/flac";
+    if (ends(".wav")) return "audio/wav";
+    if (ends(".ogg") || ends(".opus")) return "audio/ogg";
     return "application/octet-stream";
 }
 
@@ -131,7 +136,9 @@ esp_err_t h_sd_put(httpd_req_t* req)
 {
     const std::string path = sd_path_arg(req);
     if (path.empty()) return bad(req, "path=/sd/... required");
-    if (req->content_len <= 0 || req->content_len > 8 * 1024 * 1024) return bad(req, "body: 1 B .. 8 MB");
+    // Streamed to the card 8 KB at a time, so a whole album track fits; FAT32
+    // tops out just under 4 GB a file.
+    if (req->content_len <= 0 || req->content_len > 0xFFFF0000u) return bad(req, "body: 1 B .. 4 GB");
     if (!ensure_card()) return bad(req, "no SD card");
     if (const auto slash = path.rfind('/'); slash != std::string::npos && slash > 3) {
         if (!sd::make_dirs(path.substr(0, slash))) return bad(req, "can't make the folder");

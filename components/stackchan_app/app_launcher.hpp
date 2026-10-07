@@ -57,6 +57,11 @@ void register_place(PlaceDef def);
 bool open_id(const std::string& id);
 // The registered apps' ids (AppDef::icon), for the assistant's open_app.
 std::vector<std::string> app_ids();
+// Each app's id and card title, in launcher order (the NFC cards app's list).
+struct AppInfo {
+    std::string id, label;
+};
+std::vector<AppInfo> apps();
 
 bool active();
 void open();
