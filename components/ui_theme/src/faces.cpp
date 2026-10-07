@@ -58,11 +58,14 @@ struct P {
     float x, y;
 };
 
+// The paperclip's size: everything below (wire, eyes, brows) scales with it.
+constexpr float kS = 0.8f;
+
 // The wire, as a polyline: a Gem clip standing up.
 int clip_path(P* out, float ox, float oy)
 {
     int n = 0;
-    constexpr float k = 1.12f; // a size that reads from across the room
+    constexpr float k = 1.12f * kS;
     auto line = [&](float x, float y) { out[n++] = {ox + x * k, oy + y * k}; };
     auto arc = [&](float cx, float cy, float r, float a0, float a1) {
         constexpr int kSteps = 14;
@@ -93,19 +96,19 @@ void brow(Canvas& cv, float x0, float y0, float x1, float y1, float bend)
     // A thick slightly curved stroke: three short segments.
     const std::uint16_t c = c565(cv, hex(0x26262A));
     const float mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - bend;
-    cv.drawWideLine(int(x0), int(y0), int(mx), int(my), 3.2f, c);
-    cv.drawWideLine(int(mx), int(my), int(x1), int(y1), 3.2f, c);
+    cv.drawWideLine(int(x0), int(y0), int(mx), int(my), 3.2f * kS, c);
+    cv.drawWideLine(int(mx), int(my), int(x1), int(y1), 3.2f * kS, c);
 }
 
 void eye(Canvas& cv, float cx, float cy, const FaceView& v, int expr, bool left)
 {
     const std::uint16_t ink = c565(cv, hex(0x1A1A1E)), white = c565(cv, hex(0xFFFFFF));
-    constexpr int kR = 15;
+    constexpr int kR = int(15 * kS);
     const bool closed = v.eye_open < 0.4f;
     if (expr == Happy && !closed) {
         // Smiling eyes: ^ ^
-        cv.drawWideLine(int(cx - 11), int(cy + 4), int(cx), int(cy - 7), 3.0f, ink);
-        cv.drawWideLine(int(cx), int(cy - 7), int(cx + 11), int(cy + 4), 3.0f, ink);
+        cv.drawWideLine(int(cx - 11 * kS), int(cy + 4 * kS), int(cx), int(cy - 7 * kS), 3.0f * kS, ink);
+        cv.drawWideLine(int(cx), int(cy - 7 * kS), int(cx + 11 * kS), int(cy + 4 * kS), 3.0f * kS, ink);
         return;
     }
     cv.fillSmoothCircle(int(cx), int(cy), kR + 2, ink);
@@ -116,9 +119,9 @@ void eye(Canvas& cv, float cx, float cy, const FaceView& v, int expr, bool left)
         return;
     }
     const float gx = std::clamp(v.gaze_x, -1.0f, 1.0f), gy = std::clamp(v.gaze_y, -1.0f, 1.0f);
-    float px = cx + gx * 6, py = cy + gy * 6;
-    if (v.listening) py -= 3; // looking up, attentive
-    cv.fillSmoothCircle(int(px), int(py), 6, ink);
+    float px = cx + gx * 6 * kS, py = cy + gy * 6 * kS;
+    if (v.listening) py -= 3 * kS; // looking up, attentive
+    cv.fillSmoothCircle(int(px), int(py), int(6 * kS), ink);
     cv.fillSmoothCircle(int(px - 2), int(py - 2), 2, white);
     if (expr == Sleepy) {
         // Heavy lids.
@@ -135,7 +138,8 @@ bool paperclip(Canvas& cv, const FaceView& v)
     const float t = v.now_ms / 1000.0f;
     // A gentle sway, a breath, and a bounce with the voice.
     const float ox = 168 + std::sin(t * 0.8f) * 3;
-    const float oy = 72 - v.breath * 3 - v.mouth_open * 7 - (v.listening ? 3 : 0);
+    // Its foot stays on the paper (y ~ 220) whatever its size.
+    const float oy = 220 - 148 * kS - v.breath * 3 - v.mouth_open * 7 - (v.listening ? 3 : 0);
 
     // The sheet of note paper it's clipped to.
     const std::uint16_t paper = c565(cv, hex(0xFFF6A8)), lines = c565(cv, hex(0x9DB8E8)), edge = c565(cv, hex(0xC9B65A));
@@ -152,24 +156,28 @@ bool paperclip(Canvas& cv, const FaceView& v)
     // The wire: dark edge, steel, a highlight.
     static P pts[64];
     const int n = clip_path(pts, ox, oy);
-    wire(cv, pts, n, 6.0f, c565(cv, hex(0x3A3E46)));
-    wire(cv, pts, n, 4.2f, c565(cv, hex(0xA6ADB8)));
-    for (int i = 0; i < n; ++i) pts[i] = {pts[i].x - 1.5f, pts[i].y - 1.5f};
+    wire(cv, pts, n, 6.0f * kS, c565(cv, hex(0x3A3E46)));
+    wire(cv, pts, n, 4.2f * kS, c565(cv, hex(0xA6ADB8)));
+    for (int i = 0; i < n; ++i) pts[i] = {pts[i].x - 1.5f * kS, pts[i].y - 1.5f * kS};
     wire(cv, pts, n, 1.2f, c565(cv, hex(0xEEF1F6)));
 
     // Eyes on the upper loop, eyebrows above them.
-    const float lx = ox - 19, rx = ox + 21, ey = oy + 8;
-    eye(cv, lx, ey + 2, v, expr, true);
+    const float lx = ox - 19 * kS, rx = ox + 21 * kS, ey = oy + 8 * kS;
+    eye(cv, lx, ey + 2 * kS, v, expr, true);
     eye(cv, rx, ey, v, expr, false);
-    const float lift = v.mouth_open * 5 + (v.listening ? 4 : 0);
-    const float by = ey - 24 - lift;
+    const float lift = (v.mouth_open * 5 + (v.listening ? 4 : 0)) * kS;
+    const float by = ey - 24 * kS - lift;
+    // A brow from (x0, y0) to (x1, y1), in unscaled offsets from the eye.
+    auto b = [&](float ex, float x0, float y0, float x1, float y1, float bend) {
+        brow(cv, ex + x0 * kS, by + y0 * kS, ex + x1 * kS, by + y1 * kS, bend * kS);
+    };
     switch (expr) {
-    case Happy: brow(cv, lx - 13, by - 2, lx + 11, by - 4, 5); brow(cv, rx - 11, by - 4, rx + 13, by - 2, 5); break;
-    case Sad: brow(cv, lx - 13, by + 6, lx + 11, by - 4, 1); brow(cv, rx - 11, by - 4, rx + 13, by + 6, 1); break;
-    case Angry: brow(cv, lx - 13, by - 4, lx + 12, by + 8, -1); brow(cv, rx - 12, by + 8, rx + 13, by - 4, -1); break;
-    case Doubt: brow(cv, lx - 13, by - 6, lx + 11, by - 8, 4); brow(cv, rx - 11, by + 4, rx + 13, by + 4, 0); break;
-    case Sleepy: brow(cv, lx - 13, by + 6, lx + 11, by + 6, 1); brow(cv, rx - 11, by + 4, rx + 13, by + 4, 1); break;
-    default: brow(cv, lx - 13, by, lx + 11, by - 2, 3); brow(cv, rx - 11, by - 2, rx + 13, by, 3); break;
+    case Happy: b(lx, -13, -2, 11, -4, 5); b(rx, -11, -4, 13, -2, 5); break;
+    case Sad: b(lx, -13, 6, 11, -4, 1); b(rx, -11, -4, 13, 6, 1); break;
+    case Angry: b(lx, -13, -4, 12, 8, -1); b(rx, -12, 8, 13, -4, -1); break;
+    case Doubt: b(lx, -13, -6, 11, -8, 4); b(rx, -11, 4, 13, 4, 0); break;
+    case Sleepy: b(lx, -13, 6, 11, 6, 1); b(rx, -11, 4, 13, 4, 1); break;
+    default: b(lx, -13, 0, 11, -2, 3); b(rx, -11, -2, 13, 0, 3); break;
     }
     return true;
 }
