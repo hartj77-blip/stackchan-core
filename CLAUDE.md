@@ -57,6 +57,8 @@ firmware in `firmware/`). Each pulls this repo in as the `core/` submodule.
 | `components/flash_assets` | Memory-maps read-only blobs (fonts) from the `assets` partition |
 | `components/ui_theme` | UI themes (`ui::Skin`): Default, Aqua, Luna, Terminal |
 | `components/stackchan_app` | Boot + task startup (render / servo / conversation / LED), `SharedState`, screens, HUD, launcher, tools, remote API, tier hooks |
+| `components/stackchan_media` | Opt-in: media engine + providers, the player screen, SD music (`sd_music.hpp`) |
+| `components/stackchan_nfc` | Opt-in: NFC cards (engine + the cards app) |
 | a tier's `main/` | Its `app_main` (tier hooks) and its own screens, tools, routes |
 
 Avatar and servo logic stay in their own components — don't pull them into
@@ -154,6 +156,43 @@ Opt-in (`photo::init`): the camera, microSD and the photo booth, plus
 `/api/<tier>/sd` and `camera.raw`. A tier using it adds the camera / FATFS
 lines from its README to `sdkconfig.defaults.cores3`; Server Bot excludes it
 (`EXCLUDE_COMPONENTS`). The camera needs DMA-largest >= 20 KB to start.
+
+## Media and SD music (`components/stackchan_media`)
+
+- The engine (`media_player.*`) plays whatever a **provider** (`media_source.hpp`)
+  pushes: mono PCM at <= 24 kHz (the clock), MJPEG frames, cues. Providers by
+  ref prefix: `sd:` here, Roombot's hub as the default (""). A provider that
+  says `pause_in_place()` (a file) keeps the item open while paused; a stream
+  is closed and reopened at the position.
+- SD music (`sd_provider.cpp`, `sd_tags.cpp`, `sd_m4a.cpp`): MP3 (Xing TOC seek),
+  M4A / M4B AAC via its own sample-table reader (each frame gets an ADTS
+  header for the AAC decoder; seeks and audiobook resumes jump), FLAC (headers,
+  then a byte jump), Ogg (granule bisection), WAV; ALAC goes through the simple
+  decoder (decode-and-drop seeks). Everything is mixed to mono and halved to
+  <= 24 kHz. Files > 20 min resume where left (`/sd/music/.resume`) and get
+  -15 / +30 skips.
+- **M4A must be index-first** (`moov` before `mdat`); `tools/sd_push.py` fixes
+  that with ffmpeg on the way up. Cards copied by a reader aren't fixed.
+- Covers: embedded (APIC / PICTURE / covr) else `cover|folder|front.jpg` in
+  the folder; scaled once and cached as small JPEGs in `/sd/music/.covers`
+  (finding one is slow: seconds on the SPI bus shared with the LCD).
+  TJpgDec needs baseline JPEGs with 1x1 / 2x1 / 2x2 luma sampling.
+- The card reads at ~0.3 MB/s and takes Wi-Fi uploads at ~0.15 MB/s (PSRAM
+  buffers aren't DMA-able, so the SD driver goes a sector at a time). Plenty for
+  playback; use a card reader for a big library.
+- Decoders: `sdkconfig.defaults` of a tier using it turns the unused ones off
+  (`CONFIG_AUDIO_DECODER_*`), else every registered decoder is linked.
+- Test: POST `/api/<tier>/play {"ref":"sd:/sd/music/..."}`, `/control`, GET
+  `status` → `media` (frames_* tell a slow renderer from a late stream).
+
+## NFC cards (`components/stackchan_nfc`)
+
+- One poll task (250 ms, skips while `i2c_quiet`); actions are JSON
+  (`nfc_cards.hpp` lists the core's kinds). Cards are written as
+  `stackchan:{...}`; `roombot:{...}` cards still read.
+- A tier adds kinds / UID links / lists with `nfc::Hooks`; `run` is asked
+  first, so it can take over a core kind (Roombot plays hub refs, `shuffle`
+  shuffles the hub's library).
 
 ## Theme art
 

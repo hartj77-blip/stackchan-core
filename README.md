@@ -6,7 +6,7 @@ submodule at `core/` and adds its own extras on top.
 
 | Tier | Firmware | Adds on top of the core |
 |---|---|---|
-| Base | **Stackchan Gemini** | Nothing server-side: the face, Gemini Live voice and every sensor/actuator on the robot |
+| Base | **Stackchan Gemini** | Nothing server-side: the face, Gemini Live voice and every sensor/actuator on the robot, music from the SD card, NFC cards |
 | Mid | **Stackchan Roombot** | Bedroom apps: clock, alarms, calendar, Hue lights, media, photo booth, a PC hub |
 | Top | **Stackchan Server Bot** | A home-server coworker: dashboards, ring language, ID cards, a server-side desk |
 
@@ -31,6 +31,8 @@ on the CoreS3 doesn't allow one image with everything).
 | `ui_theme` | UI themes: Default, Aqua, Luna, Terminal (`ui::Skin`) |
 | `stackchan_app` | The robot itself: boot (`stackchan::app::run`), face HUD, screens framework, settings, quick panel, launcher, head, LEDs, inner life, senses, Gemini conversation + body tools, the worker, the remote API, the remote log |
 | `stackchan_photo` | Opt-in: the camera (GC0308), microSD and the photo booth (`photo::init`); see its README for the sdkconfig lines. Server Bot excludes it |
+| `stackchan_media` | Opt-in: the media player for every tier (`media::init`): the engine with pluggable providers (`media_source.hpp`), the themed player screen, `media_control`, POST `play` / `control`; and music from the SD card (`sd_music::init`): MP3, M4A / M4B, FLAC, WAV, Ogg Vorbis / Opus from `/sd/music`, the Music app, `play_media`. Needs `stackchan_photo` |
+| `stackchan_nfc` | Opt-in: NFC cards (`nfc::init`, `nfc_ui::init`): tap a card, the robot plays music, dances, opens an app, says something; the NFC cards app writes them. Hooks for a tier's own card kinds and UID-linked cards. Not with a tier that polls the reader itself (Server Bot) |
 | `M5Unit-NFC`, `M5UnitUnified`, `M5Utility`, `M5HAL` | Vendored M5 NFC stack (ST25R3916) |
 | `M5Unified`, `M5GFX`, `tl_expected` | Upstream submodules |
 
@@ -89,6 +91,9 @@ What a tier can plug in:
 | What the tier is doing | `Hooks::busy`, `owns_backlight`, `keep_awake`, `knock`, `quiet_glow`, `resume`, `listen_opened` |
 | Blocking jobs (HTTP...) | `worker::submit` |
 | Borrow the speaker ring (media playback) | `app::speaker_buffers()`, under `audio_owner` |
+| Its own media (a PC library, a stream) | a `media::Provider` (`media_source.hpp`) via `media::register_provider(prefix)`; "" = the default for refs no one else claims |
+| Sleep timer in the player's More page | `media::Hooks::sleep_minutes` / `set_sleep` (`media::init`) |
+| Its own card kinds, UID-linked cards, cards-app lists | `nfc::Hooks` (`nfc::init`) |
 | Idle behaviour | `app::last_touch_ms()` |
 
 The tiers today: Gemini (`~/stackchan-gemini`, base: the core + the photo
