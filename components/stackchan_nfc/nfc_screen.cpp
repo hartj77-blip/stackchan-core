@@ -341,12 +341,21 @@ private:
             if (!sd::mounted() && !sd::mount()) {
                 status = "No SD card";
             } else if (auto l = sd::list(sd::kMusic)) {
-                out.push_back({"Shuffle everything", simple("shuffle"), ""});
+                if (nfc::hooks().load_list != nullptr) {
+                    std::string ignore;
+                    (void)nfc::hooks().load_list("music", out, ignore);
+                }
+                cJSON* all = cJSON_CreateObject();
+                cJSON_AddStringToObject(all, "a", "play");
+                cJSON_AddStringToObject(all, "r", sd_music::ref_for(sd::kMusic).c_str());
+                cJSON_AddStringToObject(all, "t", "the SD card");
+                cJSON_AddNumberToObject(all, "x", 1);
+                out.push_back({"Shuffle the SD card", nfc::json_of(all), ""});
                 for (const auto& e : *l) {
                     if (!e.dir || e.name.empty() || e.name[0] == '.') continue;
                     out.push_back({e.name, play_action(sd_music::ref_for(std::string{sd::kMusic} + "/" + e.name), e.name), ""});
                 }
-                if (out.size() == 1) status = "No folders in music/ yet";
+                if (out.empty() || out.back().label == "Shuffle the SD card") status = "No folders in music/ yet";
                 else if (out.size() > kCells) status = "Albums deeper down: play one, then What's playing";
             }
         } else if (nfc::hooks().load_list != nullptr) {

@@ -19,10 +19,19 @@ namespace stackchan::app::sd_music {
 
 inline constexpr const char* kPrefix = "sd:";
 
-// Registers the "sd:" provider, the Music app (and its Now Playing place) and
-// the play_media / media_control tools. Call from the tier's init, after
+struct Options {
+    // The Music app and its Now Playing place. A tier with its own media app
+    // (Roombot) leaves them out and opens sd_music::open() from it.
+    bool app = true;
+    // The play_media / media_control tools. A tier with its own play_media
+    // (Roombot: the hub's library) leaves them out.
+    bool tools = true;
+};
+
+// Registers the "sd:" provider, the remote's play / control routes and, by
+// `options`, the Music app and the tools. Call from the tier's init, after
 // media::init and photo::init (the card).
-void init(SharedState& state);
+void init(SharedState& state, const Options& options = {});
 
 void open(); // the browser at /sd/music
 

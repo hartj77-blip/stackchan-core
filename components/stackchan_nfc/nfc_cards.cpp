@@ -70,11 +70,12 @@ void run(const cJSON* a)
     const std::string kind = str(a, "a");
     if (kind == "play") {
         const std::string ref = str(a, "r"), query = str(a, "q");
-        worker::submit([ref, query] {
+        const bool shuffle = num(a, "x", 0) != 0;
+        worker::submit([ref, query, shuffle] {
             std::string why;
             bool ok;
             if (!ref.empty()) {
-                ok = sd_music::play(ref, false, why);
+                ok = sd_music::play(ref, shuffle, why);
             } else {
                 std::string title;
                 auto queue = sd_music::search(query, title, why);
@@ -274,7 +275,7 @@ std::string describe(const std::string& json)
     static const char* const kFaces[] = {"Neutral", "Happy", "Sad", "Angry", "Doubt", "Sleepy"};
     const std::string kind = str(a, "a");
     if (kind == "play") {
-        out = "Play: " + (!str(a, "t").empty() ? str(a, "t") : !str(a, "q").empty() ? str(a, "q") : str(a, "r"));
+        out = std::string{num(a, "x", 0) != 0 ? "Shuffle: " : "Play: "} + (!str(a, "t").empty() ? str(a, "t") : !str(a, "q").empty() ? str(a, "q") : str(a, "r"));
     } else if (kind == "shuffle") {
         out = "Shuffle music";
     } else if (kind == "dance") {

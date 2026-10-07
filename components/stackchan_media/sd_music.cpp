@@ -94,14 +94,18 @@ std::optional<std::string> dispatch(const std::string& name, const std::string& 
 
 } // namespace
 
-void init(SharedState&)
+void init(SharedState&, const Options& options)
 {
     detail::register_provider();
     media::remote_init(); // POST play / control, "media" in status
-    tools::add({.instructions = " You can play music from your microSD card with play_media (albums and artists "
+    if (!options.tools && !options.app) return;
+    if (options.tools) {
+        tools::add({.instructions = " You can play music from your microSD card with play_media (albums and artists "
                                 "are folders); media_control pauses, skips and changes the music's volume.",
                 .definitions = definitions,
                 .dispatch = dispatch});
+    }
+    if (!options.app) return;
     launcher::register_app({"Music", "SD card", rgb(90, 110, 220), [] { open(); },
                             [] {
                                 using media::State;

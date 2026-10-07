@@ -18,9 +18,9 @@
 // UID (Roombot's hub).
 //
 // Actions are small JSON objects, {"a": kind, ...}; the core runs these:
-//   play    r=ref (an "sd:" song or folder; a folder plays all of it), t=title;
-//           or q=search text, looked up on the SD card when it runs
-//   shuffle                  everything on the SD card
+//   play    r=ref (an "sd:" song or folder; a folder plays all of it), t=title,
+//           x=1 shuffled; or q=search text, looked up on the SD card when it runs
+//   shuffle                  everything on the SD card (Roombot: its hub's music)
 //   dance | wave
 //   face    n=0..5
 //   led     e=effect, c="RRGGBB", th=theme, b=0..100, l=calm|normal|expressive
@@ -55,6 +55,8 @@ struct Hooks {
     const char* link_hint = "any card, via the PC"; // under the Link button
     // The cards app's grid: entries after the core's Dance / Wave / Face,
     // and sub-lists by id, loaded on the worker (status: shown under them).
+    // load_list is also asked for "music": its entries go first in the
+    // core's Play music list (Roombot: shuffle the hub's library).
     std::vector<Choice> (*choices)() = nullptr;
     bool (*load_list)(const std::string& id, std::vector<Choice>& out, std::string& status) = nullptr;
 };
