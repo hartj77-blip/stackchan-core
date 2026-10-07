@@ -89,6 +89,7 @@ struct Status {
     std::uint32_t duration_ms = 0;
     std::size_t queue_index = 0, queue_size = 0;
     std::uint32_t frames_shown = 0, frames_dropped = 0; // this session, for diagnostics
+    std::uint32_t frames_overflow = 0, frames_queued = 0;
 };
 Status status();
 // Mark / unmark what's playing as a favourite (its provider's library):

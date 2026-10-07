@@ -102,6 +102,8 @@ void add_status(cJSON* r)
     cJSON_AddNumberToObject(m, "volume", volume());
     cJSON_AddNumberToObject(m, "frames_shown", st.frames_shown);
     cJSON_AddNumberToObject(m, "frames_dropped", st.frames_dropped);
+    cJSON_AddNumberToObject(m, "frames_overflow", st.frames_overflow);
+    cJSON_AddNumberToObject(m, "frames_queued", st.frames_queued);
     cJSON_AddNumberToObject(m, "head_pauses", media_ui::head_pauses());
     cJSON_AddNumberToObject(m, "bar_seeks", media_ui::bar_seeks());
 }

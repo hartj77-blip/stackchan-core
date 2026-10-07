@@ -108,6 +108,7 @@ std::atomic<int> g_volume{160};
 std::atomic<bool> g_speaker_held{false}; // the audio task has the speaker (begun, audio_hold taken)
 bool g_interrupted = false;              // paused by pause_for_interrupt(), not by the user
 std::uint32_t g_frames_shown = 0, g_frames_dropped = 0; // g_mutex
+std::uint32_t g_frames_overflow = 0;                      // g_mutex: dropped because the queue was full
 Source g_source;                                          // g_mutex
 
 std::uint32_t now_ms()
@@ -225,6 +226,7 @@ public:
         if (g_frames.size() >= kMaxFrames) { // renderer is behind: drop
             g_frames.pop_front();
             ++g_frames_dropped;
+            ++g_frames_overflow;
         }
         g_frames.push_back({pts, std::move(jpg)});
     }
@@ -729,6 +731,8 @@ Status status()
     s.queue_size = g_queue.size();
     s.frames_shown = g_frames_shown;
     s.frames_dropped = g_frames_dropped;
+    s.frames_overflow = g_frames_overflow;
+    s.frames_queued = static_cast<std::uint32_t>(g_frames.size());
     return s;
 }
 
