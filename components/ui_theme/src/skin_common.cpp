@@ -271,6 +271,10 @@ void Skin::tile(Canvas& cv, Rect r, const TileSpec& t) const
     const lgfx::IFont* f = t.glyph != Glyph::None ? &fonts::FreeSansBold9pt7b : &fonts::FreeSans9pt7b;
     cv.setFont(f);
     const int room = datum == lgfx::textdatum_t::middle_left ? r.x + r.w - tx - 4 : r.w - 8;
+    if (cv.textWidth(t.label) > room) { // a narrow tile: the small font before cutting the name
+        f = &fonts::Font2;
+        cv.setFont(f);
+    }
     const std::string label = ellipsize(cv, t.label, room);
     if (t.sub != nullptr && t.sub[0] != '\0') {
         put(cv, f, label.c_str(), tx, r.y + r.h / 2 - 9, fg, datum);

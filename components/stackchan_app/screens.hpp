@@ -100,6 +100,8 @@ void close_all();
 // Back one level: the top screen's on_back(), else pop it.
 void back();
 bool active();
+// How many screens are open (0 = the face). For the remote API's status.
+int depth();
 bool is_top(const Screen& s);
 // Is another screen under this one? Such a screen shows "<" back to it; the
 // close button always means close_all (back to the face).

@@ -217,6 +217,12 @@ real skin code on the PC (contact sheets in `tools/ui_preview/build/out`).
 Look there first; flash only to check on the device. Add a shot to
 `preview.cpp` when a skin gains a screen.
 
+On the robot, `tools/ui_tour.py OUT` (STACKCHAN_HOST set) screenshots every
+screen in every theme through the remote API without saving anything (the
+theme switch isn't saved; it only taps Settings home tiles) and runs the
+navigation checks against `/status`'s `screens` depth; `--nav-only` for just
+those. Restores the theme it found.
+
 ## The robot app (`components/stackchan_app`)
 
 Each tier's `app_main` calls `stackchan::app::run(hooks)` (`tier.hpp`); the hooks and registries are

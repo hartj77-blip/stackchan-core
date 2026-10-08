@@ -480,6 +480,8 @@ esp_err_t h_status(httpd_req_t* req)
     cJSON_AddBoolToObject(r, "screen_active", screens::active());
     cJSON_AddBoolToObject(r, "screen_asleep", g_state->screen_asleep.load());
     cJSON_AddNumberToObject(r, "screen_sleep_min", g_state->screen_sleep_min.load());
+    cJSON_AddNumberToObject(r, "screens", screens::depth()); // 0 = the face; the launcher counts
+    cJSON_AddStringToObject(r, "theme", ui::theme_name(ui::theme())); // as shown (a remote /theme isn't saved)
     static const char* const kConv[] = {"disabled", "waiting_wifi", "connecting", "listening",
                                         "thinking", "speaking",     "reconnecting", "error", "standby"};
     cJSON_AddStringToObject(r, "conversation", kConv[static_cast<int>(g_state->conversation_status.load())]);

@@ -95,6 +95,12 @@ bool active()
     return g_active.load(std::memory_order_relaxed);
 }
 
+int depth()
+{
+    std::lock_guard lock{g_mutex};
+    return static_cast<int>(g_stack.size());
+}
+
 bool is_top(const Screen& s)
 {
     std::lock_guard lock{g_mutex};

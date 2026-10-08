@@ -137,6 +137,10 @@ void tile(const Skin& s, Canvas& cv, Rect r, const TileSpec& t, bool g)
     const int room = datum == lgfx::textdatum_t::middle_left ? r.x + r.w - tx - 6 : r.w - 10;
     cv.setFont(kAquaB15);
     const lgfx::IFont* lf = t.swatch ? kAqua13 : cv.textWidth(t.label) <= room ? kAquaB15 : kAquaB13;
+    if (lf == kAquaB13) { // still too long: regular weight before cutting it
+        cv.setFont(lf);
+        if (cv.textWidth(t.label) > room) lf = kAqua13;
+    }
 
     cv.setFont(lf);
     const std::string label = ellipsize(cv, t.label, room);

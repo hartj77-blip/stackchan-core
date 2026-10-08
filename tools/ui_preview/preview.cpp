@@ -267,7 +267,7 @@ int main(int argc, char** argv)
                 cv.setFont(&fonts::Font2);
                 cv.setTextColor(ui::c565(cv, h.weather_fg));
                 cv.setTextDatum(lgfx::textdatum_t::middle_left);
-                cv.drawString("71\xB0", h.weather.x + 18, h.weather.y + h.weather.h / 2);
+                cv.drawString("71\xC2\xB0", h.weather.x + 18, h.weather.y + h.weather.h / 2);
             }
         };
         shot("09_clock", [&] { clock(false, false, false); });
@@ -326,9 +326,10 @@ int main(int argc, char** argv)
                 const char* l;
                 ui::Glyph g;
                 bool sel, dis, danger;
-            } ts[] = {{"Favourited", ui::Glyph::Heart, true, false, false}, {"Sleep 30m", ui::Glyph::Moon, true, false, false},
-                      {"Previous", ui::Glyph::Prev, false, false, false},  {"Next", ui::Glyph::Next, false, true, false},
-                      {"Details", ui::Glyph::Info, false, false, false},   {"Stop", ui::Glyph::Stop, false, false, true}};
+                const char* sub;
+            } ts[] = {{"Favourited", ui::Glyph::Heart, true, false, false, nullptr}, {"Sleep timer", ui::Glyph::Moon, true, false, false, "30 min left"},
+                      {"Previous", ui::Glyph::Prev, false, false, false, nullptr},  {"Next", ui::Glyph::Next, false, true, false, nullptr},
+                      {"Details", ui::Glyph::Info, false, false, false, nullptr},   {"Stop", ui::Glyph::Stop, false, false, true, nullptr}};
             for (int i = 0; i < 6; ++i) {
                 ui::TileSpec t;
                 t.label = ts[i].l;
@@ -336,8 +337,167 @@ int main(int argc, char** argv)
                 t.selected = ts[i].sel;
                 t.enabled = !ts[i].dis;
                 t.danger = ts[i].danger;
+                t.sub = ts[i].sub;
                 s.tile(cv, Rect{6 + (i % 2) * 157, y0 + (i / 2) * 62, 151, 56}, t);
             }
+        });
+
+        // ---- the navigation screens (layouts as the firmware draws them) ----
+        shot("26_face_hint", [&] {
+            character(0, 0, false, 1);
+            ui::HudView hv;
+            hv.status = "PAT TO TALK";
+            std::snprintf(hv.clock, sizeof(hv.clock), "7:02");
+            hv.battery = 88;
+            hv.boot_hint = true;
+            ui::HudHits hh;
+            s.hud(cv, hv, hh);
+        });
+        // Roombot's real list: 13 apps and 3 places, page 2.
+        const std::vector<ui::AppView> all_apps = {
+            {"Clock", "alarms", "Alarm 4:45", 0, "clock"},      {"Lights", "on", "On 100%", 0, "lights"},
+            {"Calendar", "what's on", "", 0, "calendar"},       {"Media", "library", "Paused", 0, "media"},
+            {"Weather", "", "71 F", 0, "weather"},              {"Bedtime", "lights out", "", 0, "bedtime"},
+            {"Emotes", "dance, wave", "", 0, "emotes"},         {"Photo Booth", "5 photos", "", 0, "photobooth"},
+            {"NFC cards", "tap a card", "", 0, "nfc"},          {"Music", "SD card", "", 0, "media"},
+            {"Head", "move it", "", 0, "head"},                 {"LEDs", "light ring", "Off", 0, "leds"},
+            {"Settings", "device", "", 0, "settings"}};
+        const std::vector<ui::PlaceView> all_places = {{"alarms", "Alarms", "clock"}, {"photos", "Photos", "photobooth"},
+                                                      {"player", "Playing", "media"}};
+        shot("27_launcher_p2", [&] {
+            ui::LauncherHits lh;
+            s.launcher(cv, all_apps, all_places, 1, lh);
+        });
+        shot("28_launcher_last", [&] {
+            ui::LauncherHits lh;
+            s.launcher(cv, all_apps, all_places, 0, lh);
+            const int last = std::max(0, lh.pages - 1);
+            s.launcher(cv, all_apps, all_places, last, lh);
+        });
+        // Settings > Display: 44 px rows from content_y(), the fifth cut off.
+        shot("29_settings_display", [&] {
+            s.background(cv);
+            s.header(cv, ui::HeaderSpec{"Display", true, true, nullptr, ui::Level::Unknown, "settings"});
+            const int top = s.content_y();
+            struct R {
+                const char* label;
+                const char* sub;
+                int kind; // 0 pick, 1 slider, 2 toggle, 3 segmented
+            } rows[] = {{"Theme", nullptr, 0},
+                        {"Brightness", nullptr, 1},
+                        {"Auto brightness", "Follows the room light (5 lux now)", 2},
+                        {"Screen sleep", nullptr, 0},
+                        {"Hours", nullptr, 3}};
+            const char* picks[] = {"Luna", "", "", "10 min"};
+            cv.setClipRect(0, top, 320, 240 - top);
+            for (int i = 0; i < 5; ++i) {
+                const int y = top + i * 44;
+                s.row(cv, 6, y + 2, 308, 40, 0);
+                cv.setFont(s.font(ui::Font::Body));
+                const ui::Rgb fg = s.ink(ui::Ink::Text), dim = s.ink(ui::Ink::Dim);
+                cv.setTextDatum(lgfx::textdatum_t::middle_left);
+                cv.setTextColor(ui::c565(cv, fg));
+                const int lw = rows[i].kind == 2 ? 320 - 112 : 124;
+                cv.drawString(ui::fit(cv, rows[i].label, lw).c_str(), 16, rows[i].sub ? y + 14 : y + 22);
+                if (rows[i].sub) {
+                    cv.setTextColor(ui::c565(cv, dim));
+                    cv.drawString(ui::fit(cv, rows[i].sub, lw).c_str(), 16, y + 31);
+                }
+                if (rows[i].kind == 0) {
+                    cv.setTextColor(ui::c565(cv, dim));
+                    cv.setTextDatum(lgfx::textdatum_t::middle_right);
+                    cv.drawString(picks[i], 320 - 40, y + 22);
+                } else if (rows[i].kind == 1) {
+                    s.slider(cv, 146, y + 8, 162, 28, 0.45f, "45%");
+                } else if (rows[i].kind == 2) {
+                    s.toggle(cv, 320 - 16 - 56, y + 7, true);
+                } else {
+                    const char* hrs[] = {"12 h", "24 h"};
+                    s.segmented(cv, 146, y + 7, 162, 30, hrs, 2, 0);
+                }
+            }
+            cv.clearClipRect();
+        });
+        shot("30_chooser", [&] {
+            s.background(cv);
+            s.header(cv, ui::HeaderSpec{"Screen sleep", true, true, nullptr, ui::Level::Unknown, "settings"});
+            const char* opts[] = {"Never", "1 min", "2 min", "5 min", "10 min", "30 min"};
+            const int top = s.content_y() + 2, h = std::min(64, (240 - 6 - top) / 3 - 6), w = (320 - 18) / 2;
+            for (int i = 0; i < 6; ++i) {
+                ui::TileSpec t;
+                t.label = opts[i];
+                t.selected = i == 4;
+                t.tint = {50, 120, 200};
+                t.tinted = t.selected;
+                s.tile(cv, Rect{6 + (i % 2) * (w + 6), top + (i / 2) * (h + 6), w, h}, t);
+            }
+        });
+        shot("31_quick", [&] {
+            s.background(cv);
+            s.header(cv, ui::HeaderSpec{"Quick settings", false, true, "All settings", ui::Level::Unknown, "settings"});
+            const int top = s.content_y() + 2, w = (320 - 18) / 2;
+            const char* l[] = {"AI", "Speak", "Listen", "Bluetooth"};
+            const char* sub[] = {"On", "On", "After a pat", "Off"};
+            for (int i = 0; i < 4; ++i) {
+                ui::TileSpec t;
+                t.label = l[i];
+                t.sub = sub[i];
+                t.selected = i < 2;
+                s.tile(cv, Rect{6 + (i % 2) * (w + 6), top + (i / 2) * 52, w, 48}, t);
+            }
+            const int hy = top + 106, by = hy + 42;
+            cv.setFont(s.font(ui::Font::Body));
+            cv.setTextColor(ui::c565(cv, s.ink(ui::Ink::Text)));
+            cv.setTextDatum(lgfx::textdatum_t::middle_left);
+            cv.drawString("Head", 10, hy + 18);
+            cv.drawString("Screen", 10, by + 18);
+            const char* modes[] = {"Off", "Random", "Locked"};
+            s.segmented(cv, 70, hy, 244, 36, modes, 3, 1);
+            s.slider(cv, 70, by, 244, 36, 0.45f, "45%");
+        });
+        // Media with the now-playing strip and Roombot's 10 libraries + SD:
+        // 4 across, names only (too short for icons).
+        shot("32_media_busy", [&] {
+            s.background(cv);
+            s.header(cv, ui::HeaderSpec{"Media", true, true, nullptr, ui::Level::Unknown, "media"});
+            int y = s.content_y();
+            ui::TileSpec now;
+            now.label = "Ball And Chain - Tedeschi Trucks Band";
+            now.sub = "1:20";
+            now.glyph = ui::Glyph::Play;
+            now.selected = true;
+            s.tile(cv, Rect{4, y, 312, 36}, now);
+            y += 40;
+            const char* labels[] = {"Continue", "Movies", "TV", "Anime", "Videos", "Music", "Audiobooks",
+                                    "Podcasts", "Kids", "Concerts", "Family", "SD card", "Shuffle"};
+            const int n = 13, cols = 4, cw = (320 - 8 - 12) / 4, rows = (n + cols - 1) / cols;
+            const int ch = std::min(64, (240 - 4 - y - (rows - 1) * 4) / rows);
+            for (int i = 0; i < n; ++i) {
+                ui::TileSpec t;
+                t.label = labels[i];
+                t.tint = {70, 100, 160};
+                t.tinted = true;
+                s.tile(cv, Rect{4 + (i % cols) * (cw + 4), y + (i / cols) * (ch + 4), cw, ch}, t);
+            }
+        });
+        // The alarm editor's header: Delete is the header action, then "Sure?".
+        shot("33_alarm_delete", [&] {
+            s.background(cv);
+            s.header(cv, ui::HeaderSpec{"Edit alarm", true, true, "Sure?", ui::Level::Crit, "clock"});
+            const int y = 206;
+            s.button(cv, 6, y, 74, 32, "Test", false);
+            s.button(cv, 86, y, 110, 32, "Sunrise: off", false);
+            s.button(cv, 202, y, 112, 32, "Save", true);
+        });
+        // A header with no Back (a root screen) and one with: same Close.
+        shot("34_header_noback", [&] {
+            s.background(cv);
+            s.header(cv, ui::HeaderSpec{"Weather", false, true, nullptr, ui::Level::Unknown, "weather"});
+            s.message(cv, "Root screen: no Back, Close top right");
+        });
+        shot("35_level_default", [&] {
+            player(true, false, false);
+            s.level(cv, false, 65);
         });
     }
     return 0;

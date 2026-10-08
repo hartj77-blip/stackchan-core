@@ -127,7 +127,10 @@ void tile(const Skin& s, Canvas& cv, Rect r, const TileSpec& t)
         cv.setFont(kLuna13);
         put(cv, kLuna13, ellipsize(cv, t.sub, room).c_str(), tx, r.y + r.h / 2 + 9, kDim, datum);
     } else {
-        put(cv, kLunaB13, ellipsize(cv, t.label, room).c_str(), tx, r.y + r.h / 2, fg, datum);
+        // A long name on a narrow button: regular weight before cutting it.
+        const lgfx::IFont* f = cv.textWidth(t.label) <= room ? kLunaB13 : kLuna13;
+        cv.setFont(f);
+        put(cv, f, ellipsize(cv, t.label, room).c_str(), tx, r.y + r.h / 2, fg, datum);
     }
 }
 

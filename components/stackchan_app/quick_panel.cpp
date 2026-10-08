@@ -124,13 +124,13 @@ private:
         const char* label;
         bool on;
     };
-    static constexpr int kTiles = 4, kTileH = 44, kTileW = (kW - 18) / 2;
+    static constexpr int kTiles = 4, kTileH = 48, kTileW = (kW - 18) / 2;
     static constexpr int kCtlX = 70, kCtlW = kW - 6 - kCtlX, kCtlH = 36;
 
     // Laid out under the theme's header.
     static int top() { return screens::content_y() + 2; }
-    static ui::Rect tile_rect(int i) { return {6 + (i % 2) * (kTileW + 6), top() + (i / 2) * (kTileH + 6), kTileW, kTileH}; }
-    static int head_y() { return top() + 2 * (kTileH + 6) + 4; }
+    static ui::Rect tile_rect(int i) { return {6 + (i % 2) * (kTileW + 6), top() + (i / 2) * (kTileH + 4), kTileW, kTileH}; }
+    static int head_y() { return top() + 2 * (kTileH + 4) + 2; }
     static int bright_y() { return head_y() + kCtlH + 6; }
     static int level_at(int x)
     {

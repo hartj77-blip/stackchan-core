@@ -201,8 +201,11 @@ void tile(const Skin&, Canvas& cv, Rect r, const TileSpec& ts)
     const int cols = (r.w - 10) / kCw;
     if (ts.glyph != Glyph::None) {
         const std::string g = glyph_text(ts.glyph);
-        put(cv, kTerm16, g.c_str(), r.x + 8, r.y + r.h / 2, ts.glyph == Glyph::Heart && ts.enabled ? kRed : fg);
-        put(cv, kTerm16, cut(label, cols - u8len(g) - 1).c_str(), r.x + 8 + (u8len(g) + 1) * kCw, r.y + r.h / 2, fg);
+        const bool sub = ts.sub != nullptr && ts.sub[0] != '\0';
+        const int tx = r.x + 8 + (u8len(g) + 1) * kCw, ty = r.y + r.h / 2 - (sub ? 8 : 0);
+        put(cv, kTerm16, g.c_str(), r.x + 8, ty, ts.glyph == Glyph::Heart && ts.enabled ? kRed : fg);
+        put(cv, kTerm16, cut(label, cols - u8len(g) - 1).c_str(), tx, ty, fg);
+        if (sub) put(cv, kTerm16, cut(lower(ts.sub), cols - u8len(g) - 1).c_str(), tx, ty + 17, kDim);
         return;
     }
     if (ts.swatch && r.w < 80) {
