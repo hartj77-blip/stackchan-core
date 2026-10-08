@@ -503,30 +503,32 @@ public:
         if (hits != nullptr) hits->start = {0, y - 8, kStartW + 4, 38};
         if (v != nullptr && v->stats && hits != nullptr) {
             static const Stop kBtn[] = {{0, hex(0x3C7AE8)}, {1, hex(0x2257C9)}};
-            cv.fillSmoothRoundRect(82, y + 3, 154, 24, 3, c565(cv, hex(0x1B48B8)));
-            vgrad(cv, 83, y + 4, 152, 22, kBtn, 2);
+            cv.fillSmoothRoundRect(82, y + 3, 136, 24, 3, c565(cv, hex(0x1B48B8)));
+            vgrad(cv, 83, y + 4, 134, 22, kBtn, 2);
             xp_icon(cv, 94, y + 15, v->desk_ok ? v->level : Level::Unknown);
             char s[48];
             if (v->desk_ok) std::snprintf(s, sizeof(s), "%d%%  %d\xC2\xB0  %d%%", v->cpu, v->temp, v->disk);
             else std::snprintf(s, sizeof(s), "Desk offline");
             put(cv, kLunaB13, s, 106, y + 15, hex(0xFFFFFF));
-            hits->strip = {80, y - 8, 158, 38};
+            hits->strip = {80, y - 8, 140, 38};
         } else if (v != nullptr && !v->line.empty() && hits != nullptr) {
             static const Stop kBtn[] = {{0, hex(0x3C7AE8)}, {1, hex(0x2257C9)}};
-            cv.fillSmoothRoundRect(82, y + 3, 154, 24, 3, c565(cv, hex(0x1B48B8)));
-            vgrad(cv, 83, y + 4, 152, 22, kBtn, 2);
+            cv.fillSmoothRoundRect(82, y + 3, 136, 24, 3, c565(cv, hex(0x1B48B8)));
+            vgrad(cv, 83, y + 4, 134, 22, kBtn, 2);
             const bool glyph = v->line_icon != HudView::LineIcon::None;
             if (glyph) line_glyph(cv, v->line_icon, 96, y + 15, hex(0xFFFFFF));
             cv.setFont(kLunaB13);
             const int tx = glyph ? 108 : 92;
-            put(cv, kLunaB13, fit(cv, v->line, 230 - tx).c_str(), tx, y + 15, hex(0xFFFFFF));
-            hits->strip = {80, y - 8, 158, 38};
+            put(cv, kLunaB13, fit(cv, v->line, 212 - tx).c_str(), tx, y + 15, hex(0xFFFFFF));
+            hits->strip = {80, y - 8, 140, 38};
         }
         static const Stop kTray[] = {{0, hex(0x18BBFF)}, {0.1f, hex(0x0F9DF3)}, {1, hex(0x0B78D7)}};
-        vgrad(cv, 240, y, 80, 30, kTray, 3);
-        cv.drawFastVLine(240, y, 30, c565(cv, hex(0x1042AF)));
-        cv.drawFastVLine(241, y, 30, c565(cv, hex(0x3FC0FF)));
+        constexpr int kTrayX = 222; // the tray: the gear (quick settings), mic, battery, clock
+        vgrad(cv, kTrayX, y, kW - kTrayX, 30, kTray, 3);
+        cv.drawFastVLine(kTrayX, y, 30, c565(cv, hex(0x1042AF)));
+        cv.drawFastVLine(kTrayX + 1, y, 30, c565(cv, hex(0x3FC0FF)));
         const std::uint16_t white = c565(cv, hex(0xFFFFFF));
+        glyph(cv, Glyph::Gear, kTrayX + 14, y + 15, 14, hex(0xFFFFFF), hex(0x0F9DF3));
         const bool listening = v != nullptr && v->listening;
         cv.fillSmoothRoundRect(248, y + 9, 6, 10, 3, listening ? c565(cv, hex(0xFFE36E)) : white);
         cv.fillRect(250, y + 19, 2, 3, white);
@@ -537,7 +539,7 @@ public:
                         c565(cv, v->battery < 20 ? hex(0xFF6B5B) : hex(0x7CFC7C)));
         }
         if (v != nullptr && v->clock[0] != '\0') put(cv, kLunaB13, v->clock, 297, y + 15, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
-        if (hits != nullptr) hits->tray = {242, y - 8, 78, 38};
+        if (hits != nullptr) hits->quick = {kTrayX, y - 14, kW - kTrayX, 44};
     }
 
     // ---- launcher: the start menu over the hillside desktop ----
@@ -639,7 +641,7 @@ public:
                           v.admin_name.c_str());
         } else if (v.boot_hint) {
             std::snprintf(title, sizeof(title), "%s", product_title());
-            std::snprintf(body, sizeof(body), "Tap start for apps.");
+            std::snprintf(body, sizeof(body), "%s", kFaceHint);
         } else if (v.status != nullptr && std::strcmp(v.status, "PAT TO TALK") != 0) {
             std::snprintf(title, sizeof(title), "%s", product_title());
             std::string s(v.status);

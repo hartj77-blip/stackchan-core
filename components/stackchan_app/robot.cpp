@@ -33,6 +33,7 @@
 #include "led_modes.hpp"
 #include "life.hpp"
 #include "hud.hpp"
+#include "input.hpp"
 #include "ui_theme/theme.hpp"
 #include "quick_panel.hpp"
 #include "settings_screen.hpp"
@@ -445,104 +446,11 @@ void demo_loop(const std::string& jtts_config_json, bool has_battery, bool conve
             }
         }
 
-        // LCD touch (M5.Touch — the screen's capacitive touch, distinct from
-        // the Si12T head sensor) drives the on-device UI. Forward every press
-        // to the UI module, which hit-tests it against the current page.
-        // Handled before the conversation/audio early-returns so the UI opens
-        // in every mode.
-        {
-            const auto td = M5.Touch.getDetail();
-            // Horizontal swipes drive the app launcher: from the avatar they
-            // open it, inside it they page. M5Unified reports a fast swipe as
-            // a flick and a slow one as a drag — accept both on release.
-            // Launcher taps fire on release (wasClicked) so the press that
-            // starts a swipe never doubles as a tap; the settings UI keeps
-            // its original press-time handling.
-            // Classify on release ourselves. M5Unified calls anything that
-            // moved over 8 px a drag and anything held over 500 ms a hold,
-            // and neither counts as a click — so slightly wobbly or slow
-            // taps were being dropped. Under 40 px of travel is a tap (at
-            // the touch-down point); more is a swipe.
-            const int fdx = td.distanceX();
-            const int adx = fdx < 0 ? -fdx : fdx;
-            const int ady = td.distanceY() < 0 ? -td.distanceY() : td.distanceY();
-            const bool released = td.wasReleased();
-            const bool swipe = released && std::max(adx, ady) >= 40;
-            const bool tap = released && !swipe;
-            const bool h_flick = swipe && adx > ady;
-            if (td.wasPressed()) app::life::note(app::life::Event::Touch);
-            // A screen can take a gesture as a live drag (sliders, the head
-            // pad): press / move / release instead of tap / swipe.
-            static bool dragging = false;
-            static std::uint32_t last_drag_ms = 0;
-            static int last_drag_x = -1, last_drag_y = -1;
-            if (app::screens::active() && td.wasPressed()) {
-                dragging = app::screens::handle_press(td.x, td.y);
-                last_drag_x = td.x;
-                last_drag_y = td.y;
-                last_drag_ms = now_ms;
-            }
-            if (dragging) {
-                if (released) {
-                    app::screens::handle_release(td.x, td.y);
-                    dragging = false;
-                } else if (td.isPressed() && now_ms - last_drag_ms >= 30 &&
-                           (td.x != last_drag_x || td.y != last_drag_y)) {
-                    app::screens::handle_drag(td.x, td.y);
-                    last_drag_x = td.x;
-                    last_drag_y = td.y;
-                    last_drag_ms = now_ms;
-                }
-            } else if (app::screens::active()) {
-                // App screens get swipes in both directions, unless the
-                // screen claims a moving finger as a drag first.
-                if (td.isPressed() && app::screens::handle_move(td.base_x, td.base_y, td.x, td.y)) {
-                    dragging = true;
-                    last_drag_x = td.x;
-                    last_drag_y = td.y;
-                    last_drag_ms = now_ms;
-                } else if (swipe) {
-                    app::screens::handle_swipe(fdx, td.distanceY());
-                } else if (tap) {
-                    app::screens::handle_tap(td.base_x, td.base_y);
-                }
-            } else if (app::launcher::active()) {
-                if (h_flick) {
-                    // Swipe left (finger moves -x) = next page.
-                    app::launcher::handle_swipe(fdx < 0 ? +1 : -1);
-                } else if (tap) {
-                    app::launcher::handle_tap(td.base_x, td.base_y);
-                }
-            } else if (h_flick) {
-                app::launcher::open_by_swipe(td.base_x);
-            } else if (tap && td.base_x >= 320 - app::quick_panel::kCornerW &&
-                       td.base_y < app::quick_panel::kCornerH) {
-                // Top-right corner (the clock + gear): quick settings.
-                app::quick_panel::open();
-            } else if (tap && app::hud::admin_hit(td.base_x, td.base_y)) {
-                app::hud::end_admin(); // the countdown chip: give admin rights back now
-            } else if (tap && app::hud::start_hit(td.base_x, td.base_y)) {
-                app::launcher::open(); // the theme's start button
-            } else if (tap && app::hud::tray_hit(td.base_x, td.base_y)) {
-                app::quick_panel::open(); // the theme's tray clock
-            } else if (tap && app::hud::strip_hit(td.base_x, td.base_y) &&
-                       !(g_state->conversation_active.load(std::memory_order_relaxed) &&
-                         !g_state->conversation_idle.load(std::memory_order_relaxed))) {
-                // The stats strip under the face: the tier's (Server Bot: the
-                // dashboards). (Mid-reply a tap is a barge-in instead, below.)
-                if (g_tier.strip_tap != nullptr) g_tier.strip_tap();
-            } else if (td.wasPressed() && !(td.x >= 320 - app::quick_panel::kCornerW &&
-                                            td.y < app::quick_panel::kCornerH)) {
-                // A tap on the face while the assistant is mid-reply is a
-                // barge-in request: voice input is paused for the whole turn,
-                // so the screen tap is how the user interrupts. The
-                // conversation task consumes this during playback.
-                if (g_state->conversation_active.load(std::memory_order_relaxed) &&
-                    !g_state->conversation_idle.load(std::memory_order_relaxed)) {
-                    g_state->barge_in_request.store(true, std::memory_order_relaxed);
-                }
-            }
-        }
+        // LCD touch (M5.Touch: the screen, not the Si12T head sensor):
+        // input.cpp routes it to the top screen or the face's targets.
+        // Before the conversation/audio early-returns so the UI works in
+        // every mode.
+        app::input::poll(now_ms);
 
         if (g_tier.tick != nullptr) g_tier.tick(*g_state, now_ms);
         // Aqua turns Graphite in quiet hours (or late at night without them).
@@ -752,7 +660,7 @@ void demo_loop(const std::string& jtts_config_json, bool has_battery, bool conve
         // stand down completely.
         if (!allow_idle_demo) {
             // Stay responsive to touch while an app screen is up.
-            const bool ui_up = app::screens::active() || app::launcher::active();
+            const bool ui_up = app::screens::active();
             vTaskDelay(pdMS_TO_TICKS(ui_up ? 30 : 100));
             continue;
         }
@@ -861,6 +769,7 @@ void init_app_launcher()
     };
 
     launcher::init(*g_state);
+    stackchan::app::input::init(*g_state);
     stackchan::app::tools::init(*g_state);
     // The tier's modules, apps, places, tools, LED effect and routes; before
     // led_ui::init so the LEDs app sees the tier's effect.

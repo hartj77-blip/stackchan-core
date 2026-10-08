@@ -2,14 +2,11 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "app_launcher.hpp"
-#include "tier.hpp"
 
 #include "screens.hpp"
 #include "quick_panel.hpp"
 #include "settings_screen.hpp"
 #include "ui_theme/theme.hpp"
-
-#include <esp_timer.h>
 
 #include <algorithm>
 #include <atomic>
@@ -25,18 +22,10 @@ namespace stackchan::app::launcher {
 
 namespace {
 
-using screens::kH;
-using screens::kW;
-
-using screens::kBarH;
-
 // Live status lines (clock, next alarm, lights) refresh this often while open.
 constexpr std::uint32_t kStatusRefreshMs = 5000;
 
-SharedState* g_state = nullptr;
-std::atomic<bool> g_active{false};
 std::atomic<int> g_page{0};
-std::atomic<bool> g_dirty{true};
 
 // Registered at boot (before any touch can arrive), read-only afterwards —
 // safe to read from both the demo loop (hit-test) and the render task (draw).
@@ -80,9 +69,8 @@ void render(avatar::RichCanvas& cv)
 
 } // namespace
 
-void init(SharedState& state)
+void init(SharedState& /*state*/)
 {
-    g_state = &state;
 }
 
 void register_app(AppDef def)
@@ -112,14 +100,14 @@ bool open_id(const std::string& id)
 {
     for (const AppDef& a : g_apps) {
         if ((same(a.icon, id) || same(a.label, id)) && a.action) {
-            close();
+            screens::close_all();
             a.action();
             return true;
         }
     }
     for (const PlaceDef& p : g_places) {
         if ((same(p.id, id) || same(p.label, id)) && p.action) {
-            close();
+            screens::close_all();
             p.action();
             return true;
         }
@@ -145,95 +133,110 @@ std::vector<AppInfo> apps()
     return out;
 }
 
+namespace {
+
+// Runs a place by id: the tier's places, then the core's own ("settings",
+// "quick"). Called with the launcher still on the stack, so what it opens
+// lands on top and Back returns to the launcher.
+void run_place(const std::string& id)
+{
+    for (const PlaceDef& p : g_places) {
+        if (id == p.id && p.action) {
+            p.action();
+            return;
+        }
+    }
+    if (id == "settings") settings::open();
+    else if (id == "quick") quick_panel::open();
+}
+
+// The launcher is the bottom of the stack: an app opened from it sits on top,
+// so its Back comes here and its Close goes to the face.
+class LauncherScreen final : public screens::Screen {
+public:
+    bool draw(avatar::RichCanvas& cv, std::uint32_t now) override
+    {
+        const bool theme_changed = seen_theme_ != ui::version();
+        if (!take_dirty() && !theme_changed && now - last_ms_ <= kStatusRefreshMs) return false;
+        last_ms_ = now;
+        seen_theme_ = ui::version();
+        render(cv);
+        return true;
+    }
+
+    void on_show() override { last_ms_ = 0; }
+
+    void on_tap(int x, int y) override
+    {
+        ui::LauncherHits hits;
+        {
+            std::lock_guard lock{g_hits_mu};
+            hits = g_hits;
+        }
+        if (hits.close.w > 0 && hits.close.hit(x, y)) {
+            screens::close_all();
+            return;
+        }
+        for (int i = 0; i < hits.place_count; ++i) {
+            if (!hits.places[i].hit(x, y) || hits.place_ids[i] == nullptr) continue;
+            run(std::string{hits.place_ids[i]}, -1);
+            return;
+        }
+        for (int i = 0; i < hits.count; ++i) {
+            if (!hits.apps[i].hit(x, y)) continue;
+            run({}, hits.first + i);
+            return;
+        }
+    }
+
+    void on_swipe(int dx, int dy) override
+    {
+        if ((dx < 0 ? -dx : dx) <= (dy < 0 ? -dy : dy)) return;
+        // Swipe left (finger moves -x) = next page.
+        const int np = num_pages();
+        g_page.store((g_page.load(std::memory_order_relaxed) + (dx < 0 ? 1 : -1) + np) % np, std::memory_order_relaxed);
+        mark_dirty();
+    }
+
+    std::uint32_t idle_close_ms() const override { return 30000; }
+    // Out of the way when the assistant answers, so the face shows the reply.
+    bool yields_to_assistant() const override { return true; }
+
+private:
+    // An app or place: it opens over the launcher. One that opens nothing
+    // (a scene, a dance) leaves the face showing instead.
+    void run(const std::string& place, int app)
+    {
+        if (!place.empty()) {
+            run_place(place);
+        } else if (app >= 0 && static_cast<std::size_t>(app) < g_apps.size() && g_apps[static_cast<std::size_t>(app)].action) {
+            g_apps[static_cast<std::size_t>(app)].action();
+        }
+        if (screens::is_top(*this)) screens::remove(*this);
+    }
+
+    std::uint32_t last_ms_ = 0, seen_theme_ = 0;
+};
+
+LauncherScreen g_screen;
+
+} // namespace
+
 bool active()
 {
-    return g_active.load(std::memory_order_relaxed);
+    return screens::is_top(g_screen);
 }
 
 void open()
 {
     g_page.store(0, std::memory_order_relaxed);
-    g_active.store(true, std::memory_order_relaxed);
-    g_dirty.store(true, std::memory_order_relaxed);
+    screens::close_all();
+    screens::push(g_screen);
 }
 
 void close()
 {
-    g_active.store(false, std::memory_order_relaxed);
-}
-
-void handle_swipe(int dir)
-{
-    if (!g_active.load(std::memory_order_relaxed)) return;
-    const int np = num_pages();
-    g_page.store((g_page.load(std::memory_order_relaxed) + dir + np) % np,
-                 std::memory_order_relaxed);
-    g_dirty.store(true, std::memory_order_relaxed);
-}
-
-void open_by_swipe(int start_x)
-{
-    const auto& t = tier::get();
-    if (start_x < kW / 2) {
-        open();
-    } else if (t.resume != nullptr && t.resume()) {
-        // the tier's (Roombot: the player)
-    } else if (!screens::reopen_last()) {
-        open(); // nothing opened yet this boot
-    }
-}
-
-void handle_tap(int x, int y)
-{
-    if (!g_active.load(std::memory_order_relaxed)) return;
-    ui::LauncherHits hits;
-    {
-        std::lock_guard lock{g_hits_mu};
-        hits = g_hits;
-    }
-    if (hits.close.w > 0 && hits.close.hit(x, y)) {
-        close();
-        return;
-    }
-    for (int i = 0; i < hits.place_count; ++i) {
-        if (!hits.places[i].hit(x, y) || hits.place_ids[i] == nullptr) continue;
-        const std::string id = hits.place_ids[i];
-        close();
-        if (id == "settings") settings::open();
-        else if (id == "quick") quick_panel::open();
-        else if (id != "face") {
-            for (const PlaceDef& p : g_places) {
-                if (id == p.id && p.action) p.action();
-            }
-        }
-        return;
-    }
-    for (int i = 0; i < hits.count; ++i) {
-        if (!hits.apps[i].hit(x, y)) continue;
-        const std::size_t idx = static_cast<std::size_t>(hits.first + i);
-        if (idx < g_apps.size() && g_apps[idx].action) {
-            // Close first so an action that opens another screen (e.g.
-            // the settings UI) isn't immediately covered by the launcher.
-            close();
-            g_apps[idx].action();
-        }
-        return;
-    }
-}
-
-bool draw(avatar::RichCanvas& canvas)
-{
-    static std::uint32_t last_ms = 0, seen_theme = 0;
-    const auto now = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
-    const bool theme_changed = seen_theme != ui::version();
-    const bool need = g_dirty.exchange(false, std::memory_order_relaxed) || theme_changed ||
-                      now - last_ms > kStatusRefreshMs;
-    if (need) {
-        last_ms = now;
-        seen_theme = ui::version();
-        render(canvas);
-    }
-    return need;
+    screens::remove(g_screen);
 }
 
 } // namespace stackchan::app::launcher

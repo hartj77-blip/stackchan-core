@@ -19,7 +19,7 @@
 // page table, not new drawing or hit-test code. Everything here is live and
 // saved at once; nothing needs a reboot.
 //
-// The quick panel (top-right corner of the face) shares the setters below.
+// The quick panel (the face's quick-settings button) shares the setters below.
 namespace stackchan::app::settings {
 
 enum class Section { Home, Assistant, Head, Connections, Display, Sound, About };
@@ -29,12 +29,12 @@ enum class Section { Home, Assistant, Head, Connections, Display, Sound, About }
 struct Page;
 
 struct Row {
-    enum class Kind { Toggle, Choice, Slider, Buttons, Link, Info } kind;
+    enum class Kind { Toggle, Choice, Slider, Buttons, Link, Info, Pick } kind;
     std::string label;
     std::function<std::string()> sub;  // second line (Toggle/Link/Info) or value
     std::function<int()> get;           // Toggle 0/1, Choice index, Slider 0..100
     std::function<void(int)> set;       // Toggle/Choice/Slider value, Buttons index, Link: run
-    std::vector<const char*> options;   // Choice / Buttons labels
+    std::vector<const char*> options;   // Choice / Buttons / Pick labels
     Page* link = nullptr;               // Link: open this page (else run set(0))
     std::function<void(int)> commit;    // Slider: on release (save); set() runs live while dragging
 };
@@ -67,6 +67,12 @@ inline Row action(std::string label, std::function<void()> run, std::function<st
 {
     return Row{Row::Kind::Link, std::move(label), std::move(sub), {}, [run](int) { run(); }, {}, nullptr, {}};
 }
+// One of several values, too many for a segmented control: the row shows the
+// current one; a tap opens a chooser (big tiles) and a pick goes back.
+inline Row pick(std::string label, std::vector<const char*> options, std::function<int()> get, std::function<void(int)> set)
+{
+    return Row{Row::Kind::Pick, std::move(label), {}, std::move(get), std::move(set), std::move(options), nullptr, {}};
+}
 // Percent slider: set() while the finger moves, commit() once on release.
 inline Row slider(std::string label, std::function<int()> get, std::function<void(int)> set, std::function<void(int)> commit)
 {
@@ -93,13 +99,14 @@ void save_cfg(F&& change)
 // after the core built them), or by linking a Page of its own from one.
 Page& page(Section s); // Home = the tiles
 Row* find_row(Page& p, const std::string& label); // e.g. to change a tile's subtitle
-// Opens a tier's page on its own; over_app: back returns to the app under it.
-void open_page(Page& p, bool over_app = false);
+// Opens a page (a tier's own) on top of whatever is showing: Back returns to it.
+void open_page(Page& p);
 
 
 void init(SharedState& state);
 // demo_loop: runs the saves handed to save_later().
 void tick(std::uint32_t now_ms);
+// Pushes the home page (and the section's page over it) onto the stack.
 void open(Section s = Section::Home);
 
 // Shared with the quick panel. Each applies at once and saves to NVS; call

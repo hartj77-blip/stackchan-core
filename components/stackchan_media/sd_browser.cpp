@@ -119,6 +119,22 @@ public:
         return true;
     }
 
+    // Back: out of the letter jump, up a folder, else off the stack.
+    bool on_back() override
+    {
+        std::lock_guard lock{mutex_};
+        if (jump_) {
+            jump_ = false;
+            return true;
+        }
+        if (levels_.size() > 1) {
+            levels_.pop_back();
+            return true;
+        }
+        levels_.clear();
+        return false;
+    }
+
     void on_tap(int x, int y) override
     {
         std::unique_lock lock{mutex_};
@@ -131,17 +147,8 @@ public:
             return;
         }
         if (screens::hit_back(x, y)) {
-            if (jump_) {
-                jump_ = false;
-            } else if (levels_.size() > 1) {
-                levels_.pop_back();
-            } else {
-                levels_.clear();
-                lock.unlock();
-                screens::remove(*this);
-                return;
-            }
-            mark_dirty();
+            lock.unlock();
+            screens::back();
             return;
         }
         Level& lv = levels_.back();

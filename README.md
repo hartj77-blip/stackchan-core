@@ -88,7 +88,7 @@ What a tier can plug in:
 | HUD strip (server stats, or a line: now playing, weather) + countdown chip | `Hooks::hud` (`HudView::line`), `chip_active`, `chip_tap`, `strip_tap` |
 | Name in title bars / Terminal prompt | `Hooks::title`, `Hooks::name` |
 | Per-frame work, quiet hours | `Hooks::tick`, `Hooks::quiet` |
-| What the tier is doing | `Hooks::busy`, `owns_backlight`, `keep_awake`, `knock`, `quiet_glow`, `resume`, `listen_opened` |
+| What the tier is doing | `Hooks::busy`, `owns_backlight`, `keep_awake`, `knock`, `quiet_glow`, `listen_opened` |
 | Blocking jobs (HTTP...) | `worker::submit` |
 | Borrow the speaker ring (media playback) | `app::speaker_buffers()`, under `audio_owner` |
 | Its own media (a PC library, a stream) | a `media::Provider` (`media_source.hpp`) via `media::register_provider(prefix)`; "" = the default for refs no one else claims |

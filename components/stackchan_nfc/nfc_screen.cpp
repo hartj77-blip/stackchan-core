@@ -146,9 +146,8 @@ public:
             screens::close_all();
             return;
         }
-        if (screens::hit_back(x, y)) {
-            if (page_ != Page::Main) back();
-            else if (screens::has_below(*this)) screens::remove(*this);
+        if (screens::hit_back(x, y) && (page_ != Page::Main || screens::has_below(*this))) {
+            screens::back();
             return;
         }
         switch (page_) {
@@ -159,9 +158,12 @@ public:
         }
     }
 
-    void on_swipe(int dx, int dy) override
+    // Back (the header, an edge swipe): a sub-page goes back to the main one.
+    bool on_back() override
     {
-        if (dx > 0 && (dx > (dy < 0 ? -dy : dy)) && page_ != Page::Main) back(); // swipe right = back
+        if (page_ == Page::Main) return false;
+        back();
+        return true;
     }
 
 private:

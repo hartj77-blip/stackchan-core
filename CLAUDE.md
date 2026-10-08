@@ -233,8 +233,9 @@ listed in the README. Moved here from Server Bot's notes (the routes are `/api/<
 - The device's settings server has `/api/<tier>/*` (see `remote.hpp`),
   including `screenshot.bmp`, `tap`/`swipe`, and `tool` to run a voice tool
   without speaking — the way to test UI and tools without touching the device.
-  `open` also takes `settings`, `quick`, `head` and `launcher`; `tap`/`swipe`
-  route like a finger does (app screen, then launcher, then the face);
+  `open` also takes `settings`, `quick`, `head` and `launcher` (every
+  `open` starts from the face: close_all first); `tap`/`swipe` go through
+  `input.cpp`, the finger's own router (`swipe {x, y, dx, dy}`: x, y = start);
   `drag {points}` is a live press-move-release; `head {mode, preset, yaw,
   pitch}` drives the head.
 - **Screen framework** (`screens.hpp`): header is `kBarH` 40, lay content out
@@ -242,13 +243,16 @@ listed in the README. Moved here from Server Bot's notes (the routes are `/api/<
   root pages close, sub-pages get back (and close = `close_all`). A screen
   takes live touch with `wants_drag(x, y)` + `on_press/on_drag/on_release`
   (sliders, the head pad), or claims it once the finger moves with
-  `claims_drag(x0, y0, dx, dy)` (so taps there stay taps); `idle_close_ms()` returns to the face. Widgets:
+  `claims_drag(x0, y0, dx, dy)` (so taps there stay taps); `idle_close_ms()` pops just that
+  screen (the one below starts its own timer). Widgets:
   `draw_switch`, `draw_slider`/`slider_frac`, `draw_segmented`/`hit_segment`.
 - **Settings** (`settings_screen.*`, replaced the old tabbed `device_ui`):
   pages of `Row`s (toggle / choice / slider / buttons / link / info); add a
   setting as one Row. Home is tiles (Assistant, Head, Connections, Display,
-  About). All live and saved at once — nothing reboots. The **top-right
-  corner** of the face (gear by the HUD clock) opens `quick_panel` (AI,
+  About). All live and saved at once — nothing reboots. Each page is its
+  own screen on the stack (Back = the page before); a `pick` row (Theme,
+  Screen sleep) opens a chooser instead of cycling. The **gear** every theme
+  draws on the face (`HudHits::quick`) opens `quick_panel` (AI,
   Speak, Bluetooth, head mode, brightness, All settings); both use the
   `settings::set_*` setters. NVS adds `head_mode`, `day_bl`, `night_clk`.
   Display has Hours 12 | 24 (NVS `clk_24h`, used by the HUD clock).
@@ -277,9 +281,16 @@ listed in the README. Moved here from Server Bot's notes (the routes are `/api/<
   Web/BLE "apply" merge from fresh NVS (`store::load()`), not the boot
   snapshot, so they don't undo these. `/api/<tier>/diag` shows `saved` vs
   `live` for both.
-- Horizontal swipe on the face (`launcher::open_by_swipe`, by start x): left
-  half → apps; right half → the last app opened (`screens::reopen_last`),
-  else apps. Remote: `swipe` with `x`.
+- **Navigation (one model, every theme):** the face is home. A horizontal
+  swipe anywhere on it opens the launcher, which is a screen at the bottom
+  of the stack (30 s idle; steps aside for the assistant). An app opened
+  from it sits on top: header **Back** (top-left, only when `show_back()`)
+  runs `screens::back()` (the screen's `on_back()` for its own levels, else
+  pop), **Close** (top-right) is `close_all()`, the face. A rightward swipe
+  from the left edge (`kEdgeBackW` 24 px) is Back on every screen, before
+  the screen sees it; other swipes keep their meaning (tracks, pages).
+  `input.cpp` is the one router (demo_loop's finger and the remote API).
+  The face hint is `ui::kFaceHint` (after boot and the first wake of a day).
 - Launcher: the skin lays it out (Default: a card grid sized to the app
   count, 3 x 3 up to 9, 4 x 3 up to 12, then pages; Aqua: a Dock; Luna: a
   start menu; Terminal: a boxed list). `AppDef::icon` names the art. Apps today: Server, Glance, Head, LEDs, Settings; Jobs,
@@ -321,8 +332,8 @@ listed in the README. Moved here from Server Bot's notes (the routes are `/api/<
   draws them; the shared widgets in `screens.cpp` (header, button, switch,
   slider, segmented) and the header hit areas delegate to it (Default keeps
   its old code path). **Use skin tokens (`ui::skin().ink()/font()`), never
-  colour literals, in new screens.** Settings > Display > Theme (tap
-  cycles; NVS `ui_theme` in the shared config store), `POST
+  colour literals, in new screens.** Settings > Display > Theme (a
+  chooser; NVS `ui_theme` in the shared config store), `POST
   /api/<tier>/theme {"name", "dark"}`; Aqua goes Graphite at night /
   quiet hours (`ui::set_dark`). The face takes the skin's colours unless the
   face config sets its own. Fonts are generated LVGL C

@@ -20,11 +20,11 @@ namespace {
 // Where the skin drew the stats strip (render task writes, demo_loop reads);
 // width 0 = not shown.
 std::atomic<int> g_strip_x{0}, g_strip_y{0}, g_strip_w{0};
-// The other HUD targets (start, tray): written by the render task, read by
+// The other HUD targets (start, gear, admin chip): written by the render task, read by
 // demo_loop; a torn read only costs one mis-routed tap.
-ui::Rect g_start, g_tray, g_admin;
+ui::Rect g_start, g_admin, g_quick;
 
-// Boot hint: shown once per boot for this long after the first HUD frame.
+// The hint stays up this long (after boot, after the first wake of a day).
 constexpr std::uint32_t kHintMs = 12000;
 
 struct StatusStyle {
@@ -68,10 +68,10 @@ bool start_hit(int x, int y)
     return r.w > 0 && r.hit(x, y, 4);
 }
 
-bool tray_hit(int x, int y)
+bool quick_hit(int x, int y)
 {
-    const ui::Rect r = g_tray;
-    return r.w > 0 && r.hit(x, y, 4);
+    const ui::Rect r = g_quick;
+    return r.w > 0 && r.hit(x, y);
 }
 
 bool admin_hit(int x, int y)
@@ -106,9 +106,18 @@ void draw(avatar::RichCanvas& canvas, SharedState& state, std::uint32_t now_ms)
     }
     if (state.battery_gauge_enabled.load(std::memory_order_relaxed)) v.battery = state.battery_pct.load(std::memory_order_relaxed);
 
-    // Boot hint: once per boot, for the first seconds after the first HUD frame.
+    // The hint: for the first seconds after the first HUD frame, and again
+    // when the screen first wakes on a new day.
     static std::uint32_t first_ms = 0;
+    static bool was_asleep = false;
+    static int hint_day = -1;
     if (first_ms == 0) first_ms = now_ms == 0 ? 1 : now_ms;
+    const bool asleep = state.screen_asleep.load(std::memory_order_relaxed);
+    if (was_asleep && !asleep && now_t >= 1600000000 && tm_buf.tm_yday != hint_day) {
+        hint_day = tm_buf.tm_yday;
+        first_ms = now_ms;
+    }
+    was_asleep = asleep;
     v.boot_hint = now_ms - first_ms <= kHintMs;
     v.balloon = state.balloon_visible();
 
@@ -122,7 +131,7 @@ void draw(avatar::RichCanvas& canvas, SharedState& state, std::uint32_t now_ms)
     g_strip_w.store(hits.strip.w, std::memory_order_relaxed);
     g_start = hits.start;
     g_admin = hits.admin;
-    g_tray = hits.tray;
+    g_quick = hits.quick;
 }
 
 } // namespace stackchan::app::hud

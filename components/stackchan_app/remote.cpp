@@ -46,6 +46,7 @@
 #include "head.hpp"
 #include "head_screen.hpp"
 #include "hud.hpp"
+#include "input.hpp"
 #include "life.hpp"
 #include "quick_panel.hpp"
 #include "settings_screen.hpp"
@@ -121,16 +122,16 @@ esp_err_t h_open(httpd_req_t* req)
     const std::string page = cJSON_IsString(pg) ? pg->valuestring : "";
     cJSON_Delete(root);
     g_state->screen_wake.store(true); // remote UI calls light a sleeping screen
+    // Like the assistant's open_app: from the face, so nothing is left
+    // hidden underneath and Back from it goes to the face.
+    screens::close_all();
     if (const auto& t = tier::get(); t.open != nullptr && t.open(app, page)) return ok(req);
     if (app == "leds") led_ui::open();
     else if (app == "head") head_ui::open();
     else if (app == "settings") settings::open();
     else if (app == "quick") quick_panel::open();
     else if (app == "launcher") launcher::open();
-    else if (app == "face") {
-        screens::close_all();
-        launcher::close();
-    }
+    else if (app == "face") screens::close_all();
     else if (!launcher::open_id(app)) return bad(req, "unknown app");
     return ok(req);
 }
@@ -197,30 +198,9 @@ esp_err_t h_touch(httpd_req_t* req)
         return cJSON_IsNumber(v) ? v->valueint : 0;
     };
     g_state->screen_wake.store(true);
-    // Same routing as demo_loop: app screen, then launcher, then settings UI.
-    const bool swipe = std::strstr(req->uri, "swipe") != nullptr;
-    if (screens::active()) {
-        if (swipe) screens::handle_swipe(num("dx"), num("dy"));
-        else screens::handle_tap(num("x"), num("y"));
-    } else if (launcher::active()) {
-        if (swipe) launcher::handle_swipe(num("dx") < 0 ? +1 : -1);
-        else launcher::handle_tap(num("x"), num("y"));
-    } else if (swipe) {
-        const int adx = num("dx") < 0 ? -num("dx") : num("dx");
-        const int ady = num("dy") < 0 ? -num("dy") : num("dy");
-        // On the face: {"x": start, "dx": ...} like a finger swipe.
-        if (adx > ady) launcher::open_by_swipe(num("x"));
-    } else if (num("x") >= 320 - quick_panel::kCornerW && num("y") < quick_panel::kCornerH) {
-        quick_panel::open();
-    } else if (hud::admin_hit(num("x"), num("y"))) {
-        hud::end_admin();
-    } else if (hud::start_hit(num("x"), num("y"))) {
-        launcher::open();
-    } else if (hud::tray_hit(num("x"), num("y"))) {
-        quick_panel::open();
-    } else if (hud::strip_hit(num("x"), num("y"))) {
-        if (const auto& t = tier::get(); t.strip_tap != nullptr) t.strip_tap(); // the stats strip under the face
-    }
+    // The finger's router: {"x", "y"} is where it came down (swipe: the start).
+    if (std::strstr(req->uri, "swipe") != nullptr) input::swipe(num("x"), num("y"), num("dx"), num("dy"));
+    else input::tap(num("x"), num("y"));
     cJSON_Delete(root);
     return ok(req);
 }

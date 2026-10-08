@@ -11,19 +11,16 @@
 #include "avatar/canvas.hpp"
 #include "shared_state.hpp"
 
-// On-device app launcher: a horizontal swipe on the avatar opens a grid of app
-// cards (4 x 3, all on one page; more apps page with a swipe); tapping a card
-// runs its action and closes the launcher.
+// On-device app launcher: a horizontal swipe on the face opens it; the skin
+// lays the apps out (a card grid, a Dock, a start menu, a list) and a swipe
+// pages. It is a screen at the bottom of the stack: an app opened from it
+// sits on top, so the app's Back returns here and Close goes to the face.
+// It closes itself after 30 s untouched or when the assistant answers.
 //
 //   - register_app(): called once at boot (app_main) for each app. Actions
-//     run on the task that drives touch (demo_loop) — keep them short; long
-//     choreographies go through actions::*_async.
-//   - handle_tap() / handle_swipe(): called from the task that runs
-//     M5.update() (demo_loop). Taps fire on release so a flick never also
-//     counts as a tap.
-//   - active() / draw(): same contract as screens — the render task draws
-//     the launcher instead of the avatar while active, presenting only when
-//     draw() returns true.
+//     run on the task that drives touch (demo_loop); keep them short; long
+//     choreographies go through actions::*_async. An action that opens no
+//     screen leaves the face showing.
 namespace stackchan::app::launcher {
 
 struct AppDef {
@@ -53,7 +50,8 @@ void register_app(AppDef def);
 void register_place(PlaceDef def);
 
 // Opens an app or place by its icon / id or its label, any case ("leds",
-// "Server"). For the assistant and the remote API; false if none matches.
+// "Server"), from the face (whatever was open closes first). For the
+// assistant, NFC cards and the remote API; false if none matches.
 bool open_id(const std::string& id);
 // The registered apps' ids (AppDef::icon), for the assistant's open_app.
 std::vector<std::string> app_ids();
@@ -63,18 +61,10 @@ struct AppInfo {
 };
 std::vector<AppInfo> apps();
 
+// Is the launcher the top screen?
 bool active();
+// From the face: closes whatever is open, then shows the launcher.
 void open();
-// A horizontal swipe on the face, by where it started: the left half opens
-// the apps; the right half goes back to what you were doing (the player if
-// something is playing, else the last app you opened, else the apps).
-void open_by_swipe(int start_x);
 void close();
-
-// dir: +1 = next page (swipe left), -1 = previous page (swipe right).
-void handle_swipe(int dir);
-void handle_tap(int x, int y);
-
-bool draw(avatar::RichCanvas& canvas);
 
 } // namespace stackchan::app::launcher

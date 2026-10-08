@@ -16,6 +16,7 @@ idf_component_register(
         "head.cpp"
         "head_screen.cpp"
         "hud.cpp"
+        "input.cpp"
         "led_screen.cpp"
         "led_task.cpp"
         "life.cpp"

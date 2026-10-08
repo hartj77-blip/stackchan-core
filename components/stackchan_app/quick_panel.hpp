@@ -5,11 +5,9 @@
 
 #include "shared_state.hpp"
 
-// Quick settings, opened from the top-right corner of the face.
+// Quick settings, opened from the button every theme draws at the top right
+// of the face (HudHits::quick).
 namespace stackchan::app::quick_panel {
-
-// A tap on the face in this corner opens the panel.
-constexpr int kCornerW = 64, kCornerH = 64;
 
 void init(SharedState& state);
 void open();

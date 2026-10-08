@@ -11,9 +11,17 @@
 #include "avatar/canvas.hpp"
 #include "ui_theme/theme.hpp"
 
-// Full-screen apps (settings, LEDs, head, ...). A small stack:
-// the top screen owns the display and the LCD touch, and wins over the
-// settings UI and the launcher. Popping the last screen returns to the face.
+// Full-screen apps (settings, LEDs, head, ...) and the launcher. One stack:
+// the top screen owns the display and the LCD touch. Popping the last screen
+// returns to the face.
+//
+// Navigation is the same everywhere (input.hpp routes the finger):
+//   - Back (header top-left, shown when has_below() or the screen has a level
+//     of its own to go back to; or a rightward swipe from the left edge) runs
+//     back(): the top screen's on_back(), else it pops.
+//   - Close (header top-right) is close_all(): always the face.
+//   - An idle screen (idle_close_ms) pops itself; the one below starts its
+//     own timer.
 //
 //   - draw(): called from the render task every frame while the screen is on
 //     top. Repaint only when something changed and return whether it drew, so
@@ -64,14 +72,15 @@ public:
     // claims_drag() sees the start point and the travel so far, and on true
     // the gesture carries on as on_press(start), on_drag..., on_release.
     virtual bool claims_drag(int /*x0*/, int /*y0*/, int /*dx*/, int /*dy*/) const { return false; }
-    // Close the whole stack (back to the face) after this long with no touch;
-    // 0 = never. Settings-style screens use it so nothing is left open.
+    // Pop this screen after this long with no touch (the one below then gets
+    // its own full time); 0 = never. Settings-style screens use it so nothing
+    // is left open; ambient ones (player, clock) don't.
     virtual std::uint32_t idle_close_ms() const { return 0; }
 
-    // Can a right-swipe on the face bring this app back (see reopen_last)?
-    // No for screens that open by themselves (the night clock) or that only
-    // make sense while something plays (the player).
-    virtual bool remember() const { return true; }
+    // Back (the header's "<" or an edge swipe): go back one level inside the
+    // screen (a folder, a sub-page, a sheet) and return true, or return
+    // false and the stack pops it.
+    virtual bool on_back() { return false; }
     void mark_dirty() { dirty_.store(true, std::memory_order_relaxed); }
 
 protected:
@@ -88,14 +97,16 @@ void push(Screen& s);
 void pop();             // remove the top screen
 void remove(Screen& s); // remove wherever it is
 void close_all();
-// Reopen the last app the user opened (the first screen pushed onto an
-// empty stack, so an app comes back at its main screen). False if none.
-bool reopen_last();
+// Back one level: the top screen's on_back(), else pop it.
+void back();
 bool active();
 bool is_top(const Screen& s);
 // Is another screen under this one? Such a screen shows "<" back to it; the
 // close button always means close_all (back to the face).
 bool has_below(const Screen& s);
+// Does this screen show Back? Same as has_below(); a screen with levels of
+// its own ORs in its own state.
+inline bool show_back(const Screen& s) { return has_below(s); }
 
 // Render-task entry: draws the top screen. Returns whether it repainted.
 bool draw(avatar::RichCanvas& cv, std::uint32_t now_ms);
@@ -109,6 +120,9 @@ bool take_present_rect(int& x, int& y, int& w, int& h);
 // demo_loop entry points; each is a no-op when no screen is active.
 void handle_tap(int x, int y);
 void handle_swipe(int dx, int dy);
+// A rightward swipe that starts this close to the left edge is Back on every
+// screen (input.cpp checks it before the screen sees the swipe).
+constexpr int kEdgeBackW = 24;
 // Returns whether the top screen took the gesture as a drag.
 bool handle_press(int x, int y);
 void handle_drag(int x, int y);

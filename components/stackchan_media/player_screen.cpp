@@ -14,7 +14,6 @@
 
 #include <esp_timer.h>
 
-#include "app_launcher.hpp"
 #include "media_player.hpp"
 #include "screens.hpp"
 #include "settings_screen.hpp"
@@ -246,6 +245,14 @@ public:
             last_state_ = st.state;
             dirty = true;
         }
+        // A head pat's note ("Paused. Pat again to play."), so a pause never
+        // happens without a word.
+        const bool toast = now < toast_until_;
+        if (toast != toast_was_) {
+            toast_was_ = toast;
+            dirty = true;
+            clear_ = true;
+        }
 
         // Pages over the player (video keeps playing underneath, unseen).
         // The sheets are drawn over the player instead, below.
@@ -298,6 +305,10 @@ public:
             if (sheet) draw_sheet(cv, st); // the film keeps playing above it
             else if (overlay) ui::skin().player(cv, view(st, true), hits_);
             if (vol && !sheet) level_meter(cv);
+            if (toast) {
+                ui::skin().notice(cv, toast_);
+                full = true;
+            }
             if (!full && new_frame && !frame_.empty()) {
                 int w = st.video_w, h = st.video_h;
                 if (w <= 0 || h <= 0) jpeg_size(frame_, w, h);
@@ -318,6 +329,7 @@ public:
         ui::skin().player(cv, v, hits_);
         if (sheet) draw_sheet(cv, st);
         else if (vol) level_meter(cv);
+        if (toast && !sheet) ui::skin().notice(cv, toast_);
         return true;
     }
 
@@ -400,17 +412,28 @@ public:
         const bool playing = media::status().state == media::State::Playing;
         if (settings::request_listen()) {
             if (playing) media::pause_for_talk();
+            toast_ = playing ? "Paused. I'm listening." : "I'm listening.";
         } else {
             media::toggle_pause();
+            toast_ = playing ? "Paused. Pat again to play." : "Playing.";
         }
+        toast_until_ = now + 2500;
         mark_dirty();
+    }
+
+    // Back from More, a sheet or the cover is the player; from the player,
+    // the stack's (the browser, else the face).
+    bool on_back() override
+    {
+        if (view_ == View::Player) return false;
+        set_view(View::Player);
+        return true;
     }
 
     bool yields_to_assistant() const override { return media::status().state == media::State::Paused; }
     // Back to the face, not the browser below, and come back afterwards.
     bool yield_closes_all() const override { return true; }
     void on_yield() override { g_reopen_player.store(true); }
-    bool remember() const override { return false; } // right-swipe opens it while something plays
 
     // Sideways on the player: video seeks, music changes track (left = next,
     // like turning a page). Up / down is a slide (claims_drag), never a swipe.
@@ -1047,6 +1070,9 @@ private:
     int vx_ = 0, vy_ = 0;
     std::string sub_was_;
     std::uint32_t last_head_ms_ = 0;
+    const char* toast_ = "";
+    std::uint32_t toast_until_ = 0;
+    bool toast_was_ = false;
     media::State last_state_ = media::State::Idle;
 };
 
@@ -1083,7 +1109,7 @@ void talk_tick(SharedState& state, std::uint32_t now_ms)
                            static_cast<std::int32_t>(state.listen_until_ms.load() + 1500 - now_ms) > 0;
     const bool talk_over = !assistant_busy && !gate_open && !state.listen_request.load();
     if (talk_over) media::resume_after_talk();
-    reopen_after_assistant(talk_over && !launcher::active());
+    reopen_after_assistant(talk_over);
 }
 
 } // namespace stackchan::app::media_ui

@@ -514,7 +514,6 @@ public:
     }
 
     std::uint32_t idle_close_ms() const override { return 15 * 60 * 1000; }
-    bool remember() const override { return false; }
 
     // Worker, after a save. `error` is a literal.
     void saved(bool ok, const char* error)
@@ -1012,7 +1011,6 @@ public:
         load();
     }
     std::uint32_t idle_close_ms() const override { return 5 * 60 * 1000; }
-    bool remember() const override { return false; }
 
 private:
     void load()

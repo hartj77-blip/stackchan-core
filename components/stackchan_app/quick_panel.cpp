@@ -12,7 +12,7 @@
 #include "ui_theme/theme.hpp"
 #include "settings_screen.hpp"
 
-// The top-right corner of the face opens this: the switches people flip
+// The face's quick-settings button opens this: the switches people flip
 // day to day, on one screen, plus a way into everything else.
 namespace stackchan::app::quick_panel {
 
@@ -34,7 +34,7 @@ public:
         if (!take_dirty() && now - last_ms_ < 700) return false;
         last_ms_ = now;
         ui::skin().background(cv);
-        screens::draw_header(cv, screens::Header{.title = "Quick settings", .back = screens::has_below(*this), .icon = "settings"});
+        screens::draw_header(cv, screens::Header{.title = "Quick settings", .back = screens::show_back(*this), .icon = "settings"});
 
         const Tile tiles[] = {
             {"AI", g_state->voice_enabled.load()},
@@ -97,8 +97,8 @@ public:
             screens::close_all();
             return;
         }
-        if (screens::has_below(*this) && screens::hit_back(x, y)) {
-            screens::remove(*this);
+        if (screens::show_back(*this) && screens::hit_back(x, y)) {
+            screens::back();
             return;
         }
         for (int i = 0; i < kTiles; ++i) {

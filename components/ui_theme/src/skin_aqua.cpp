@@ -504,7 +504,8 @@ public:
 
     // The menu bar: our own mark (not the Apple logo), the app name, a status
     // item; mic, battery and clock as menu extras.
-    void menubar(Canvas& cv, const char* status, const char* clock, int battery, const char* admin, bool mic) const
+    // Returns where the gear (quick settings) went: its left edge.
+    int menubar(Canvas& cv, const char* status, const char* clock, int battery, const char* admin, bool mic) const
     {
         static const Stop kStops[] = {{0, hex(0xFFFFFF)}, {1, hex(0xE4E4E4)}};
         vgrad(cv, 0, 0, kW, 22, kStops, 2);
@@ -526,8 +527,12 @@ public:
         if (clock != nullptr && clock[0] != '\0') {
             put(cv, kAquaB13, clock, rx, 11, kText, lgfx::textdatum_t::middle_right);
             cv.setFont(kAquaB13);
-            rx -= cv.textWidth(clock) + 10;
+            rx -= cv.textWidth(clock) + 8;
         }
+        // The gear: quick settings (a menu extra beside the clock).
+        glyph(cv, Glyph::Gear, rx - 8, 11, 14, kText, hex(0xF0F0F0));
+        const int gear_x = rx - 16;
+        rx -= 26;
         if (battery >= 0) {
             cv.drawRect(rx - 22, 6, 20, 10, ink);
             cv.fillRect(rx - 2, 9, 2, 4, ink);
@@ -541,6 +546,7 @@ public:
             cv.fillRect(rx - 1, 14, 1, 3, mc);
             cv.fillRect(rx - 4, 17, 7, 1, mc);
         }
+        return gear_x;
     }
 
     // ---- HUD over the face: the menu bar and a gel status bar ----
@@ -548,10 +554,20 @@ public:
     void hud(Canvas& cv, const HudView& v, HudHits& hits) const override
     {
         hits = {};
-        const std::string status = v.boot_hint ? "Swipe for apps" : v.status != nullptr ? sentence(v.status) : "";
+        const std::string status = v.status != nullptr ? sentence(v.status) : "";
         cv.begin_group(0, 0, kW, 23);
-        menubar(cv, status.c_str(), v.clock, v.battery, v.admin_left > 0 ? "Admin" : nullptr, v.listening);
+        const int gear_x = menubar(cv, status.c_str(), v.clock, v.battery, v.admin_left > 0 ? "Admin" : nullptr, v.listening);
         cv.end_group();
+        hits.quick = {gear_x - 14, 0, kW - gear_x + 14, 44}; // the gear and the clock: one target
+        if (v.boot_hint && !v.balloon) {
+            // The hint, in a wide capsule where the line usually is.
+            constexpr int dx = 8, dy = 200, dw = kW - 16, dh = 34;
+            cv.begin_group(dx, dy, dw, dh);
+            blit3(cv, "aqua_capsule_clear", dx, dy + 5, dw);
+            put(cv, kAqua13, kFaceHint, kW / 2, dy + 17, kText, lgfx::textdatum_t::middle_center);
+            cv.end_group();
+            return;
+        }
         if (v.admin_left > 0) {
             // Admin rights: a real button under the menu bar (the bar is
             // too crowded and too thin to tap), saying what a tap does.

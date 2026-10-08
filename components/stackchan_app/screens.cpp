@@ -3,8 +3,6 @@
 
 #include "screens.hpp"
 
-#include "app_launcher.hpp"
-
 #include <esp_timer.h>
 
 #include <algorithm>
@@ -41,13 +39,10 @@ void set_top_changed()
 
 } // namespace
 
-Screen* g_last_root = nullptr; // g_mutex
-
 void push(Screen& s)
 {
     std::lock_guard lock{g_mutex};
     if (!g_stack.empty() && g_stack.back() == &s) return;
-    if (g_stack.empty() && s.remember()) g_last_root = &s;
     if (!g_stack.empty()) g_stack.back()->on_hide();
     g_stack.erase(std::remove(g_stack.begin(), g_stack.end(), &s), g_stack.end());
     g_stack.push_back(&s);
@@ -74,17 +69,16 @@ void remove(Screen& s)
     g_active.store(!g_stack.empty(), std::memory_order_relaxed);
 }
 
-bool reopen_last()
+void back()
 {
-    Screen* s;
-    {
-        std::lock_guard lock{g_mutex};
-        s = g_last_root;
+    std::lock_guard lock{g_mutex};
+    if (g_stack.empty()) return;
+    g_last_input_ms = now_ms();
+    if (g_stack.back()->on_back()) {
+        g_stack.back()->mark_dirty();
+        return;
     }
-    if (s == nullptr) return false;
-    s->mark_dirty();
-    push(*s);
-    return true;
+    pop();
 }
 
 void close_all()
@@ -125,8 +119,8 @@ bool draw(avatar::RichCanvas& cv, std::uint32_t now_ms)
     if (g_stack.empty()) return false;
     if (const std::uint32_t idle = g_stack.back()->idle_close_ms();
         idle != 0 && g_drag == nullptr && now_ms - g_last_input_ms > idle) {
-        close_all();
-        return false;
+        pop(); // only this one: the screen below starts its own timer
+        if (g_stack.empty()) return false;
     }
     return g_stack.back()->draw(cv, now_ms);
 }
@@ -149,18 +143,9 @@ bool take_present_rect(int& x, int& y, int& w, int& h)
 
 void handle_tap(int x, int y)
 {
-    {
-        std::lock_guard lock{g_mutex};
-        g_last_input_ms = now_ms();
-        const ui::Rect menu = ui::skin().menu_hit();
-        if (g_stack.empty() || !(menu.w > 0 && menu.hit(x, y))) {
-            if (!g_stack.empty()) g_stack.back()->on_tap(x, y);
-            return;
-        }
-    }
-    // The theme's start button: the launcher replaces the open app.
-    close_all();
-    launcher::open();
+    std::lock_guard lock{g_mutex};
+    g_last_input_ms = now_ms();
+    if (!g_stack.empty()) g_stack.back()->on_tap(x, y);
 }
 
 void handle_swipe(int dx, int dy)

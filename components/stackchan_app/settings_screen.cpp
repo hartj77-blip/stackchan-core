@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -31,7 +32,6 @@ namespace stackchan::app::settings {
 namespace {
 
 using screens::hit;
-using screens::kContentY;
 using screens::kH;
 using screens::kW;
 
@@ -174,15 +174,11 @@ void build_pages()
     g_display.title = "Display";
     g_display.rows = {
         // UI theme: every screen, the launcher, the HUD and the face colours.
-        // A tap steps to the next theme (four segments would be too small).
-        action(
-            "Theme",
-            [] {
-                const int v = (static_cast<int>(ui::theme()) + 1) % ui::kThemeCount;
-                ui::set_theme(static_cast<ui::ThemeId>(v));
-                save_cfg([v](auto& c) { c.ui_theme = static_cast<std::uint8_t>(v); });
-            },
-            [] { return std::string{ui::theme_name(ui::theme())} + " (tap to change)"; }),
+        pick("Theme", {"Default", "Aqua", "Luna", "Terminal"}, [] { return static_cast<int>(ui::theme()); },
+             [](int v) {
+                 ui::set_theme(static_cast<ui::ThemeId>(v));
+                 save_cfg([v](auto& c) { c.ui_theme = static_cast<std::uint8_t>(v); });
+             }),
         slider("Brightness", [] { return pct_of(g_state->day_backlight.load()); },
                [](int pct) { set_day_backlight(level_of(std::max(pct, 3)), false); },
                [](int pct) { set_day_backlight(level_of(std::max(pct, 3)), true); }),
@@ -198,23 +194,20 @@ void build_pages()
                }),
         // Screen sleep: the backlight goes off after this long without a
         // touch; any touch (eaten, not a tap), pet or voice lights it again.
-        // An alert from the desk lights it too. A tap cycles
-        // the choices: six segments would be too small to hit.
-        action(
-            "Screen sleep",
-            [] {
-                const int m = g_state->screen_sleep_min.load();
-                std::size_t i = 0;
-                while (i < kSleepMinutes.size() && kSleepMinutes[i] != m) ++i;
-                const std::uint8_t next = kSleepMinutes[(i + 1) % kSleepMinutes.size()]; // unknown -> Never
-                g_state->screen_sleep_min.store(next);
-                save_cfg([next](auto& c) { c.screen_sleep_min = next; });
-            },
-            [] {
-                const int m = g_state->screen_sleep_min.load();
-                if (m == 0) return std::string{"Never (tap to change)"};
-                return fmt("After %d min idle", m);
-            }),
+        // An alert from the desk lights it too.
+        pick("Screen sleep", {"Never", "1 min", "2 min", "5 min", "10 min", "30 min"},
+             [] {
+                 const int m = g_state->screen_sleep_min.load();
+                 for (std::size_t i = 0; i < kSleepMinutes.size(); ++i) {
+                     if (kSleepMinutes[i] == m) return static_cast<int>(i);
+                 }
+                 return 0;
+             },
+             [](int i) {
+                 const std::uint8_t m = kSleepMinutes[static_cast<std::size_t>(std::clamp(i, 0, 5))];
+                 g_state->screen_sleep_min.store(m);
+                 save_cfg([m](auto& c) { c.screen_sleep_min = m; });
+             }),
         toggle("Battery gauge", [] { return g_state->battery_gauge_enabled.load(); },
                [](bool on) {
                    g_state->battery_gauge_enabled.store(on);
@@ -283,70 +276,42 @@ void build_pages()
     };
 }
 
-// ---- the screen ----------------------------------------------------------------
+// ---- the screens ---------------------------------------------------------------
+//
+// Each page is its own screen on the stack, so Back (the header or an edge
+// swipe) is the stack's: a sub-page goes back to the page it came from, the
+// home page to whatever opened Settings (the launcher, an app), and Close
+// always to the face.
 
-class SettingsScreen final : public screens::Screen {
+// Not the Default theme: colours come from the skin (Default keeps its own).
+bool themed() { return ui::theme() != ui::ThemeId::Default; }
+
+// A Pick row's choices, as big tiles; a tap picks and goes back.
+class ChooserScreen final : public screens::Screen {
 public:
-    // over_app: opened from an app (the clock's gear): back returns to it.
-    void show(Page& root, Page* sub, bool over_app = false)
+    void show(Row& r)
     {
-        over_app_ = over_app;
-        nav_.clear();
-        enter(root);
-        if (sub != nullptr) enter(*sub);
-        opening_ = true;
+        row_ = &r;
         screens::push(*this);
-        opening_ = false;
         mark_dirty();
     }
+    std::uint32_t idle_close_ms() const override { return 30000; }
 
-    // Range mode (a limp head) only while the calibration page is actually
-    // on screen: covered by another screen or closed, the head holds again.
-    void on_hide() override { g_state->servo_range_mode.store(false); }
-    void on_show() override
+    bool draw(avatar::RichCanvas& cv, std::uint32_t) override
     {
-        // Brought back some other way (a right-swipe on the face, or a screen
-        // on top closing): never come back limp on the calibration page.
-        if (!opening_) {
-            while (nav_.size() > 1 && nav_.back()->range_mode) {
-                nav_.pop_back();
-                scroll_ = 0;
-            }
-        }
-        apply_range_mode();
-    }
-
-    std::uint32_t idle_close_ms() const override { return nav_.empty() ? 60000 : nav_.back()->idle_close_ms; }
-
-    bool draw(avatar::RichCanvas& cv, std::uint32_t now) override
-    {
-        if (nav_.empty()) return false;
-        Page& p = *nav_.back();
-        if (!take_dirty() && (p.refresh_ms == 0 || now - last_ms_ < p.refresh_ms)) return false;
-        last_ms_ = now;
-
+        if (!take_dirty() || row_ == nullptr) return false;
         ui::skin().background(cv);
-        screens::Header hdr;
-        hdr.title = p.title.c_str();
-        hdr.icon = "settings";
-        hdr.back = nav_.size() > 1 || over_app_;
-        screens::draw_header(cv, hdr);
-
-        if (p.tiles) {
-            for (std::size_t i = 0; i < p.rows.size(); ++i) draw_tile(cv, p.rows[i], i);
-            return true;
+        screens::draw_header(cv, screens::Header{.title = row_->label.c_str(), .back = true, .icon = "settings"});
+        const int cur = row_->get();
+        for (std::size_t i = 0; i < row_->options.size(); ++i) {
+            ui::TileSpec t;
+            t.label = row_->options[i];
+            t.selected = static_cast<int>(i) == cur;
+            t.tint = {50, 120, 200};
+            t.tinted = t.selected;
+            ui::skin().tile(cv, rect(i), t);
         }
-        const int n = static_cast<int>(p.rows.size());
-        scroll_ = std::clamp(scroll_, 0, std::max(0, n - kVisible));
-        for (int r = 0; r < kVisible && scroll_ + r < n; ++r) {
-            draw_row(cv, p.rows[static_cast<std::size_t>(scroll_ + r)], kContentY + r * kRowH);
-        }
-        if (n > kVisible) { // scroll bar: swipe for more
-            const int track = kH - kContentY - 4;
-            const int th = std::max(16, track * kVisible / n);
-            const int ty = kContentY + (track - th) * scroll_ / std::max(1, n - kVisible);
-            cv.fillRoundRect(kW - 3, ty, 3, th, 1, themed() ? ui::c565(cv, ui::skin().ink(ui::Ink::Border)) : cv.color565(120, 125, 140));
-        }
+        ui::skin().finish(cv);
         return true;
     }
 
@@ -356,41 +321,87 @@ public:
             screens::close_all();
             return;
         }
-        if (nav_.size() > 1 && screens::hit_back(x, y)) {
-            back();
+        if (screens::hit_back(x, y)) {
+            screens::back();
             return;
         }
-        if (over_app_ && screens::hit_back(x, y)) {
-            screens::remove(*this);
+        for (std::size_t i = 0; row_ != nullptr && i < row_->options.size(); ++i) {
+            if (!rect(i).hit(x, y, 2)) continue;
+            row_->set(static_cast<int>(i));
+            screens::back();
             return;
         }
-        if (nav_.empty() || y < kContentY) return;
-        Page& p = *nav_.back();
-        if (p.tiles) {
-            for (std::size_t i = 0; i < p.rows.size(); ++i) {
-                int tx, ty;
-                tile_origin(i, tx, ty);
-                if (hit(x, y, tx, ty, kTileW, kTileH)) {
-                    activate(p.rows[i], x, 0);
+    }
+
+private:
+    // Two columns, rows sharing the height under the header.
+    ui::Rect rect(std::size_t i) const
+    {
+        const int n = static_cast<int>(row_->options.size());
+        const int rows = (n + 1) / 2;
+        const int top = screens::content_y() + 2;
+        const int h = std::min(64, (kH - 6 - top) / std::max(1, rows) - 6);
+        const int w = (kW - 18) / 2;
+        return {6 + static_cast<int>(i % 2) * (w + 6), top + static_cast<int>(i / 2) * (h + 6), w, h};
+    }
+
+    Row* row_ = nullptr;
+};
+
+ChooserScreen g_chooser;
+
+class PageScreen final : public screens::Screen {
+public:
+    explicit PageScreen(Page& p) : page_(p) {}
+    Page& page() { return page_; }
+
+    void open()
+    {
+        scroll_ = 0;
+        if (page_.on_enter) page_.on_enter();
+        screens::push(*this);
+        mark_dirty();
+    }
+
+    // Range mode (a limp head) only while the calibration page is on screen.
+    void on_hide() override { g_state->servo_range_mode.store(false); }
+    void on_show() override { g_state->servo_range_mode.store(page_.range_mode); }
+
+    std::uint32_t idle_close_ms() const override { return page_.idle_close_ms; }
+
+    bool draw(avatar::RichCanvas& cv, std::uint32_t now) override;
+
+    void on_tap(int x, int y) override
+    {
+        if (screens::hit_close(x, y)) {
+            screens::close_all();
+            return;
+        }
+        if (screens::show_back(*this) && screens::hit_back(x, y)) {
+            screens::back();
+            return;
+        }
+        if (y < top()) return;
+        if (page_.tiles) {
+            for (std::size_t i = 0; i < page_.rows.size(); ++i) {
+                if (tile_rect(i).hit(x, y)) {
+                    activate(page_.rows[i], i, x, y);
                     return;
                 }
             }
             return;
         }
-        const int idx = scroll_ + (y - kContentY) / kRowH;
-        if (idx < 0 || idx >= static_cast<int>(p.rows.size())) return;
-        activate(p.rows[static_cast<std::size_t>(idx)], x, y);
+        const int idx = scroll_ + (y - top()) / kRowH;
+        if (idx < 0 || idx >= static_cast<int>(page_.rows.size())) return;
+        activate(page_.rows[static_cast<std::size_t>(idx)], static_cast<std::size_t>(idx), x, y);
     }
 
     void on_swipe(int dx, int dy) override
     {
         const int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-        if (ady > adx) {
-            scroll_ += dy < 0 ? 2 : -2;
-            mark_dirty();
-        } else if (dx > 0 && nav_.size() > 1) {
-            back(); // swipe right = back, like the face's right swipe
-        }
+        if (ady <= adx) return;
+        scroll_ += dy < 0 ? 2 : -2;
+        mark_dirty();
     }
 
     // Sliders drag.
@@ -410,7 +421,7 @@ public:
         drag_row_->set(static_cast<int>(screens::slider_frac(x, kCtrlX, kCtrlW) * 100.0f + 0.5f));
         mark_dirty();
     }
-    void on_release(int x, int y) override
+    void on_release(int x, int) override
     {
         if (drag_row_ != nullptr) {
             const int v = static_cast<int>(screens::slider_frac(x, kCtrlX, kCtrlW) * 100.0f + 0.5f);
@@ -419,56 +430,46 @@ public:
         }
         drag_row_ = nullptr;
         mark_dirty();
-        (void)y;
     }
 
 private:
-    static constexpr int kRowH = 48, kVisible = 4;
+    // 44 px rows: four whole ones and part of a fifth, so a cut-off row
+    // shows there is more to scroll to.
+    static constexpr int kRowH = 44;
     static constexpr int kCtrlX = 146, kCtrlW = kW - 12 - kCtrlX; // right-hand control column
     static constexpr int kTileW = 151, kTileH = 60;
+    static constexpr std::size_t kMaxVisible = 6;
 
-    static void tile_origin(std::size_t i, int& x, int& y)
+    static int top() { return screens::content_y(); }
+    static int whole_rows() { return (kH - top()) / kRowH; }
+
+    static ui::Rect tile_rect(std::size_t i)
     {
-        x = 6 + static_cast<int>(i % 2) * (kTileW + 6);
-        y = kContentY + static_cast<int>(i / 2) * (kTileH + 4);
+        return {6 + static_cast<int>(i % 2) * (kTileW + 6), top() + static_cast<int>(i / 2) * (kTileH + 4), kTileW,
+                kTileH};
     }
 
     const Row* row_at(int y) const
     {
-        if (nav_.empty() || nav_.back()->tiles || y < kContentY) return nullptr;
-        const auto& rows = nav_.back()->rows;
-        const int idx = scroll_ + (y - kContentY) / kRowH;
-        return idx >= 0 && idx < static_cast<int>(rows.size()) ? &rows[static_cast<std::size_t>(idx)] : nullptr;
+        if (page_.tiles || y < top()) return nullptr;
+        const int idx = scroll_ + (y - top()) / kRowH;
+        return idx >= 0 && idx < static_cast<int>(page_.rows.size()) ? &page_.rows[static_cast<std::size_t>(idx)] : nullptr;
     }
 
-    void apply_range_mode() { g_state->servo_range_mode.store(!nav_.empty() && nav_.back()->range_mode); }
-    void enter(Page& p)
-    {
-        nav_.push_back(&p);
-        scroll_ = 0;
-        if (p.on_enter) p.on_enter();
-        if (screens::is_top(*this)) apply_range_mode();
-    }
-    void back()
-    {
-        if (nav_.size() <= 1) return;
-        nav_.pop_back();
-        scroll_ = 0;
-        apply_range_mode();
-        mark_dirty();
-    }
-
-    void activate(Row& r, int x, int y)
+    void activate(Row& r, std::size_t idx, int x, int y)
     {
         switch (r.kind) {
         case Row::Kind::Toggle: r.set(r.get() ? 0 : 1); break;
         case Row::Kind::Choice: {
-            const int row_y = kContentY + ((y - kContentY) / kRowH) * kRowH;
-            const int i = screens::hit_segment(x, y, kCtrlX, row_y + 7, kCtrlW, kRowH - 14,
+            const std::size_t slot = idx - static_cast<std::size_t>(scroll_);
+            if (slot >= kMaxVisible || seg_w_[slot] == 0) return;
+            const int row_y = top() + static_cast<int>(slot) * kRowH;
+            const int i = screens::hit_segment(x, y, seg_x_[slot], row_y + 7, seg_w_[slot], kRowH - 14,
                                                static_cast<int>(r.options.size()));
             if (i >= 0) r.set(i);
             break;
         }
+        case Row::Kind::Pick: g_chooser.show(r); return;
         case Row::Kind::Buttons: {
             const int n = static_cast<int>(r.options.size());
             const int i = std::clamp((x - 6) * n / (kW - 12), 0, n - 1);
@@ -476,112 +477,183 @@ private:
             break;
         }
         case Row::Kind::Link:
-            if (r.link != nullptr) enter(*r.link);
-            else if (r.set) r.set(0);
+            if (r.link != nullptr) {
+                open_page(*r.link);
+                return;
+            }
+            if (r.set) r.set(0);
             break;
         default: return;
         }
         mark_dirty();
     }
 
-    // Not the Default theme: colours come from the skin (Default keeps its own).
-    static bool themed() { return ui::theme() != ui::ThemeId::Default; }
+    void draw_tile(avatar::RichCanvas& cv, const Row& r, std::size_t i);
+    void draw_row(avatar::RichCanvas& cv, const Row& r, int y, std::size_t slot);
 
-    void draw_tile(avatar::RichCanvas& cv, const Row& r, std::size_t i)
-    {
-        int x, y;
-        tile_origin(i, x, y);
-        const ui::Skin& sk = ui::skin();
-        sk.card(cv, x, y, kTileW, kTileH, ui::Level::Unknown);
-        cv.setFont(sk.font(ui::Font::Bold));
-        cv.setTextSize(1);
-        cv.setTextDatum(lgfx::textdatum_t::middle_left);
-        cv.setTextColor(themed() ? ui::c565(cv, sk.ink(ui::Ink::Text)) : cv.color565(240, 240, 245));
-        cv.drawString(r.label.c_str(), x + 12, y + 20);
-        if (r.sub) {
-            cv.setFont(sk.font(ui::Font::Body));
-            cv.setTextColor(themed() ? ui::c565(cv, sk.ink(ui::Ink::Dim)) : cv.color565(150, 175, 220));
-            cv.setClipRect(x + 12, y + 30, kTileW - 20, 22);
-            cv.drawString(r.sub().c_str(), x + 12, y + 42);
-            cv.clearClipRect();
-        }
-        screens::draw_chevron(cv, x + kTileW - 14, y + 20, 5, +1,
-                              themed() ? ui::c565(cv, sk.ink(ui::Ink::Dim)) : cv.color565(120, 125, 140));
-    }
-
-    void draw_row(avatar::RichCanvas& cv, const Row& r, int y)
-    {
-        const ui::Skin& sk = ui::skin();
-        const auto fg = themed() ? ui::c565(cv, sk.ink(ui::Ink::Text)) : cv.color565(240, 240, 245);
-        const auto dim = themed() ? ui::c565(cv, sk.ink(ui::Ink::Dim)) : cv.color565(150, 155, 170);
-        if (r.kind != Row::Kind::Buttons) sk.row(cv, 6, y + 2, kW - 12, kRowH - 4, 0);
-        cv.setFont(sk.font(ui::Font::Body));
-        cv.setTextSize(1);
-        cv.setTextDatum(lgfx::textdatum_t::middle_left);
-
-        // Label (and second line) on the left, clipped short of the control.
-        const bool wide_ctrl = r.kind == Row::Kind::Choice || r.kind == Row::Kind::Slider;
-        const int label_w = (wide_ctrl ? kCtrlX : r.kind == Row::Kind::Toggle ? kW - 90 : kW - 40) - 18;
-        const std::string sub = (r.sub && r.kind != Row::Kind::Info) ? r.sub() : std::string{};
-        if (r.kind != Row::Kind::Buttons) {
-            cv.setTextColor(fg);
-            cv.setClipRect(16, y, label_w, kRowH);
-            cv.drawString(r.label.c_str(), 16, sub.empty() && r.kind != Row::Kind::Info ? y + kRowH / 2 : y + 16);
-            if (!sub.empty()) {
-                cv.setTextColor(dim);
-                cv.drawString(sub.c_str(), 16, y + 33);
-            }
-            cv.clearClipRect();
-        }
-
-        switch (r.kind) {
-        case Row::Kind::Toggle:
-            screens::draw_switch(cv, kW - 16 - screens::kSwitchW, y + (kRowH - screens::kSwitchH) / 2, r.get() != 0);
-            break;
-        case Row::Kind::Choice: {
-            std::vector<const char*> opts = r.options;
-            screens::draw_segmented(cv, kCtrlX, y + 7, kCtrlW, kRowH - 14, opts.data(), static_cast<int>(opts.size()),
-                                    r.get(), cv.color565(50, 120, 200));
-            break;
-        }
-        case Row::Kind::Slider: {
-            const int v = r.get();
-            char pct[8];
-            std::snprintf(pct, sizeof(pct), "%d%%", v);
-            screens::draw_slider(cv, kCtrlX, y + 8, kCtrlW, kRowH - 16, v / 100.0f, cv.color565(90, 140, 220), pct);
-            break;
-        }
-        case Row::Kind::Buttons: {
-            const int n = static_cast<int>(r.options.size());
-            const int w = (kW - 12 - (n - 1) * 6) / n;
-            for (int i = 0; i < n; ++i) {
-                screens::draw_button(cv, 6 + i * (w + 6), y + 4, w, kRowH - 8, r.options[static_cast<std::size_t>(i)],
-                                     cv.color565(60, 90, 150));
-            }
-            break;
-        }
-        case Row::Kind::Link:
-            screens::draw_chevron(cv, kW - 26, y + kRowH / 2, 6, +1, dim);
-            break;
-        case Row::Kind::Info: {
-            cv.setTextColor(dim);
-            cv.setClipRect(16, y, kW - 32, kRowH);
-            cv.drawString(r.sub ? r.sub().c_str() : "", 16, y + 33);
-            cv.clearClipRect();
-            break;
-        }
-        }
-    }
-
-    std::vector<Page*> nav_;
-    bool over_app_ = false;
-    bool opening_ = false; // inside show(): on_show keeps the requested page
+    Page& page_;
     int scroll_ = 0;
     std::uint32_t last_ms_ = 0;
     Row* drag_row_ = nullptr;
+    // Where each visible Choice row's segmented control went (it is sized
+    // from its labels), for the tap.
+    int seg_x_[kMaxVisible] = {}, seg_w_[kMaxVisible] = {};
 };
 
-SettingsScreen g_screen;
+bool PageScreen::draw(avatar::RichCanvas& cv, std::uint32_t now)
+{
+    if (!take_dirty() && (page_.refresh_ms == 0 || now - last_ms_ < page_.refresh_ms)) return false;
+    last_ms_ = now;
+
+    ui::skin().background(cv);
+    screens::Header hdr;
+    hdr.title = page_.title.c_str();
+    hdr.icon = "settings";
+    hdr.back = screens::show_back(*this);
+    screens::draw_header(cv, hdr);
+
+    if (page_.tiles) {
+        for (std::size_t i = 0; i < page_.rows.size(); ++i) draw_tile(cv, page_.rows[i], i);
+        ui::skin().finish(cv);
+        return true;
+    }
+    const int n = static_cast<int>(page_.rows.size());
+    scroll_ = std::clamp(scroll_, 0, std::max(0, n - whole_rows()));
+    std::fill(std::begin(seg_w_), std::end(seg_w_), 0);
+    cv.setClipRect(0, top(), kW, kH - top());
+    for (std::size_t slot = 0; slot < kMaxVisible && scroll_ + static_cast<int>(slot) < n; ++slot) {
+        const int y = top() + static_cast<int>(slot) * kRowH;
+        if (y >= kH) break;
+        draw_row(cv, page_.rows[static_cast<std::size_t>(scroll_) + slot], y, slot);
+        cv.setClipRect(0, top(), kW, kH - top());
+    }
+    cv.clearClipRect();
+    if (n > whole_rows()) { // scroll bar: swipe up for more
+        const int track = kH - top() - 4;
+        const int th = std::max(16, track * whole_rows() / n);
+        const int ty = top() + (track - th) * scroll_ / std::max(1, n - whole_rows());
+        cv.fillRoundRect(kW - 4, ty, 4, th, 2,
+                         themed() ? ui::c565(cv, ui::skin().ink(ui::Ink::Border)) : cv.color565(120, 125, 140));
+    }
+    ui::skin().finish(cv);
+    return true;
+}
+
+void PageScreen::draw_tile(avatar::RichCanvas& cv, const Row& r, std::size_t i)
+{
+    const ui::Rect t = tile_rect(i);
+    const ui::Skin& sk = ui::skin();
+    sk.card(cv, t.x, t.y, t.w, t.h, ui::Level::Unknown);
+    cv.setFont(sk.font(ui::Font::Bold));
+    cv.setTextSize(1);
+    cv.setTextDatum(lgfx::textdatum_t::middle_left);
+    cv.setTextColor(themed() ? ui::c565(cv, sk.ink(ui::Ink::Text)) : cv.color565(240, 240, 245));
+    cv.drawString(r.label.c_str(), t.x + 12, t.y + 20);
+    if (r.sub) {
+        cv.setFont(sk.font(ui::Font::Body));
+        cv.setTextColor(themed() ? ui::c565(cv, sk.ink(ui::Ink::Dim)) : cv.color565(150, 175, 220));
+        cv.drawString(ui::fit(cv, r.sub(), t.w - 20).c_str(), t.x + 12, t.y + 42);
+    }
+    screens::draw_chevron(cv, t.x + t.w - 14, t.y + 20, 5, +1,
+                          themed() ? ui::c565(cv, sk.ink(ui::Ink::Dim)) : cv.color565(120, 125, 140));
+}
+
+void PageScreen::draw_row(avatar::RichCanvas& cv, const Row& r, int y, std::size_t slot)
+{
+    const ui::Skin& sk = ui::skin();
+    const auto fg = themed() ? ui::c565(cv, sk.ink(ui::Ink::Text)) : cv.color565(240, 240, 245);
+    const auto dim = themed() ? ui::c565(cv, sk.ink(ui::Ink::Dim)) : cv.color565(150, 155, 170);
+    if (r.kind != Row::Kind::Buttons) sk.row(cv, 6, y + 2, kW - 12, kRowH - 4, 0);
+    cv.setFont(sk.font(ui::Font::Body));
+    cv.setTextSize(1);
+    cv.setTextDatum(lgfx::textdatum_t::middle_left);
+
+    // A segmented control is as wide as its labels need (at least the
+    // control column); the row label gets what is left.
+    int ctrl_x = kCtrlX;
+    if (r.kind == Row::Kind::Choice) {
+        int need = 0;
+        for (const char* o : r.options) need = std::max(need, ui::text_w(cv, o) + 18);
+        need *= static_cast<int>(r.options.size());
+        ctrl_x = std::clamp(kW - 12 - need, 16 + ui::text_w(cv, r.label) + 10, kCtrlX);
+    }
+    const int ctrl_w = kW - 12 - ctrl_x;
+
+    // Label (and second line) on the left, cut with ".." short of the control.
+    const int label_w = (r.kind == Row::Kind::Choice || r.kind == Row::Kind::Slider ? ctrl_x
+                         : r.kind == Row::Kind::Toggle                          ? kW - 90
+                                                                                : kW - 44) - 22;
+    const std::string sub = r.sub ? r.sub() : std::string{};
+    const bool two_lines = !sub.empty();
+    if (r.kind != Row::Kind::Buttons) {
+        cv.setTextColor(fg);
+        cv.drawString(ui::fit(cv, r.label, label_w).c_str(), 16, two_lines ? y + 14 : y + kRowH / 2);
+        if (two_lines) {
+            cv.setTextColor(dim);
+            cv.drawString(ui::fit(cv, sub, r.kind == Row::Kind::Info ? kW - 32 : label_w).c_str(), 16, y + 31);
+        }
+    }
+
+    switch (r.kind) {
+    case Row::Kind::Toggle:
+        screens::draw_switch(cv, kW - 16 - screens::kSwitchW, y + (kRowH - screens::kSwitchH) / 2, r.get() != 0);
+        break;
+    case Row::Kind::Choice: {
+        std::vector<const char*> opts = r.options;
+        screens::draw_segmented(cv, ctrl_x, y + 7, ctrl_w, kRowH - 14, opts.data(), static_cast<int>(opts.size()),
+                                r.get(), cv.color565(50, 120, 200));
+        if (slot < kMaxVisible) {
+            seg_x_[slot] = ctrl_x;
+            seg_w_[slot] = ctrl_w;
+        }
+        break;
+    }
+    case Row::Kind::Slider: {
+        const int v = r.get();
+        char pct[8];
+        std::snprintf(pct, sizeof(pct), "%d%%", v);
+        screens::draw_slider(cv, kCtrlX, y + 8, kCtrlW, kRowH - 16, v / 100.0f, cv.color565(90, 140, 220), pct);
+        break;
+    }
+    case Row::Kind::Buttons: {
+        const int n = static_cast<int>(r.options.size());
+        const int w = (kW - 12 - (n - 1) * 6) / n;
+        for (int i = 0; i < n; ++i) {
+            screens::draw_button(cv, 6 + i * (w + 6), y + 4, w, kRowH - 8, r.options[static_cast<std::size_t>(i)],
+                                 cv.color565(60, 90, 150));
+        }
+        break;
+    }
+    case Row::Kind::Pick: {
+        // The current value on the right, then a chevron: it opens a chooser.
+        const int v = r.get();
+        const char* val = v >= 0 && v < static_cast<int>(r.options.size()) ? r.options[static_cast<std::size_t>(v)] : "";
+        cv.setTextColor(dim);
+        cv.setTextDatum(lgfx::textdatum_t::middle_right);
+        cv.drawString(val, kW - 40, y + kRowH / 2);
+        screens::draw_chevron(cv, kW - 26, y + kRowH / 2, 6, +1, dim);
+        break;
+    }
+    case Row::Kind::Link:
+        screens::draw_chevron(cv, kW - 26, y + kRowH / 2, 6, +1, dim);
+        break;
+    case Row::Kind::Info: break;
+    }
+}
+
+// One screen per page, made the first time it opens (pages live for good).
+std::mutex g_screens_mu;
+std::vector<std::unique_ptr<PageScreen>> g_screens; // g_screens_mu
+
+PageScreen& screen_for(Page& p)
+{
+    std::lock_guard lock{g_screens_mu};
+    for (auto& s : g_screens) {
+        if (&s->page() == &p) return *s;
+    }
+    g_screens.push_back(std::make_unique<PageScreen>(p));
+    return *g_screens.back();
+}
 
 } // namespace
 
@@ -623,12 +695,13 @@ Row* find_row(Page& p, const std::string& label)
 
 void open(Section s)
 {
-    g_screen.show(g_home, s == Section::Home ? nullptr : &page(s));
+    screen_for(g_home).open();
+    if (s != Section::Home) screen_for(page(s)).open();
 }
 
-void open_page(Page& p, bool over_app)
+void open_page(Page& p)
 {
-    g_screen.show(p, nullptr, over_app);
+    screen_for(p).open();
 }
 
 std::mutex g_later_mutex;

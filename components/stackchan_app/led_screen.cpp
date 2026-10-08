@@ -29,6 +29,7 @@ using screens::kContentY;
 using screens::kW;
 
 SharedState* g_state = nullptr;
+void repaint_led_screen(); // the LED screen repaints (after the wheel picked)
 
 // The effects offered, in the order shown (3 x 3). The first tile is the
 // tier's own effect (led::TierEffect, e.g. Server Bot's ring language) or,
@@ -110,11 +111,14 @@ public:
 
         ui::skin().background(cv);
         const bool legend = tier() != nullptr && tier()->legend != nullptr;
-        screens::draw_header(cv, screens::Header{.title = "LEDs", .back = screens::has_below(*this),
+        screens::draw_header(cv, screens::Header{.title = "LEDs", .back = screens::show_back(*this),
                                                  .action = legend ? "Legend" : nullptr, .icon = "leds"});
 
-        char pct[8];
-        std::snprintf(pct, sizeof(pct), "%d%%", bright * 100 / 255);
+        // Off: the bar is empty and says so (a drag still sets the level for
+        // when an effect is picked).
+        char pct[16];
+        if (mode == led::kOff) std::snprintf(pct, sizeof(pct), "Off");
+        else std::snprintf(pct, sizeof(pct), "%d%%", bright * 100 / 255);
         screens::draw_slider(cv, 6, kTopY, kW - 12, kTopH, mode == led::kOff ? 0.0f : bright / 255.0f,
                              screens::tc(cv, ui::Ink::Ok, cv.color565(90, 170, 80)), pct);
 
@@ -123,8 +127,17 @@ public:
             int x, y;
             effect_origin(i, x, y);
             const bool current = kEffects[i].id == mode;
-            screens::draw_button(cv, x, y, kEffW, kEffH, kEffects[i].name,
-                                 current ? screens::tc(cv, ui::Ink::Accent, cv.color565(60, 120, 200)) : screens::tc(cv, ui::Ink::Surface2, cv.color565(40, 44, 54)));
+            if (ui::theme() == ui::ThemeId::Default) {
+                screens::draw_button(cv, x, y, kEffW, kEffH, kEffects[i].name,
+                                     current ? cv.color565(60, 120, 200) : cv.color565(40, 44, 54));
+            } else {
+                // The skin's tile shows "picked" in its own way (themed
+                // buttons have no selected look).
+                ui::TileSpec t;
+                t.label = kEffects[i].name;
+                t.selected = current;
+                ui::skin().tile(cv, ui::Rect{x, y, kEffW, kEffH}, t);
+            }
         }
 
         // Colour themes: the first is your own colour (opens the wheel).
@@ -171,8 +184,8 @@ public:
             screens::close_all();
             return;
         }
-        if (screens::has_below(*this) && screens::hit_back(x, y)) {
-            screens::remove(*this);
+        if (screens::show_back(*this) && screens::hit_back(x, y)) {
+            screens::back();
             return;
         }
         if (tier() != nullptr && tier()->legend != nullptr && screens::hit_header_action(x, y)) {
@@ -236,20 +249,32 @@ private:
         return 6 + i * (kThemeW + kGapT);
     }
 
-    void pick_theme(std::uint8_t p)
+    // A colour theme: shown on the ring at once (Off or a theme-less effect
+    // becomes Wave). Your own colour opens the wheel first and changes
+    // nothing until a colour is picked there.
+    static void apply_theme(std::uint8_t p)
     {
         g_state->led_palette.store(p);
         tier_set(false); // a theme means a manual effect
         if (!themed(g_state->led_mode.load())) g_state->led_mode.store(led::kWave); // show it off
         save();
         save_theme();
-        mark_dirty();
-        if (p == led::kCustom) {
-            colour_wheel::open("LED colour", g_state->led_color.load(), [](std::uint32_t rgb, bool final) {
-                g_state->led_color.store(rgb); // live on the ring while dragging
-                if (final) save();
-            });
+    }
+
+    void pick_theme(std::uint8_t p)
+    {
+        if (p != led::kCustom) {
+            apply_theme(p);
+            mark_dirty();
+            return;
         }
+        colour_wheel::open("LED colour", g_state->led_color.load(), [](std::uint32_t rgb, bool final) {
+            g_state->led_color.store(rgb); // live on the ring while dragging (if it shows your colour)
+            if (final) {
+                apply_theme(led::kCustom);
+                repaint_led_screen();
+            }
+        });
     }
 
     void pick_mode(std::uint8_t m)
@@ -276,6 +301,8 @@ private:
 };
 
 LedScreen g_screen;
+
+void repaint_led_screen() { g_screen.mark_dirty(); }
 
 } // namespace
 

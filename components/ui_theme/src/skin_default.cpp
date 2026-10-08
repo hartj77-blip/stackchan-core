@@ -401,7 +401,7 @@ public:
         Rect& strip = hits.strip;
         status_chip(cv, v);
         if (cv.width() < 200) return;
-        clock(cv, v);
+        hits.quick = clock(cv, v);
         hits.admin = admin_chip(cv, v);
         if (v.boot_hint && !v.balloon) boot_hint(cv);
         else if (!v.balloon) strip = v.stats ? stats_strip(cv, v) : line_strip(cv, v);
@@ -478,16 +478,20 @@ public:
         cv.end_group();
     }
 
-    static void clock(Canvas& cv, const HudView& v)
+    // The gear (quick settings) and the clock beside it, top right: one
+    // target, at least 44 px for a finger. The gear shows before the clock
+    // has synced, so the way in is always there.
+    static Rect clock(Canvas& cv, const HudView& v)
     {
-        if (v.clock[0] == '\0') return;
         const int w = cv.width();
-        constexpr int kClockW = 46;
+        constexpr int kClockW = 46, kGearW = 26;
+        const bool has_clock = v.clock[0] != '\0';
         const int x0 = w - kClockW - 4;
-        const int gx = x0 - 12, gy = kChipY + kChipH / 2;
-        const auto gear = cv.color565(150, 155, 170), bg = cv.color565(20, 22, 28);
-        cv.begin_group(gx - 10, kChipY, 20, kChipH);
-        cv.fillRoundRect(gx - 10, kChipY, 20, kChipH, 4, bg);
+        const int gx0 = (has_clock ? x0 - 4 : w - 4) - kGearW;
+        const int gx = gx0 + kGearW / 2, gy = kChipY + kChipH / 2;
+        const auto gear = cv.color565(170, 175, 190), bg = cv.color565(20, 22, 28);
+        cv.begin_group(gx0, kChipY, kGearW, kChipH);
+        cv.fillRoundRect(gx0, kChipY, kGearW, kChipH, 4, bg);
         for (int i = 0; i < 4; ++i) {
             static constexpr int kDx[] = {0, 5, 0, -5}, kDy[] = {-5, 0, 5, 0};
             cv.fillRect(gx + kDx[i] - 1, gy + kDy[i] - 1, 3, 3, gear);
@@ -497,11 +501,15 @@ public:
         cv.fillCircle(gx, gy, 4, gear);
         cv.fillCircle(gx, gy, 2, bg);
         cv.end_group();
-        cv.begin_group(x0, kChipY, kClockW, kChipH);
-        cv.fillRoundRect(x0, kChipY, kClockW, kChipH, 4, cv.color565(20, 22, 28));
-        put(cv, &fonts::Font2, v.clock, x0 + kClockW / 2, kChipY + kChipH / 2, {200, 205, 215},
-            lgfx::textdatum_t::middle_center);
-        cv.end_group();
+        if (has_clock) {
+            cv.begin_group(x0, kChipY, kClockW, kChipH);
+            cv.fillRoundRect(x0, kChipY, kClockW, kChipH, 4, bg);
+            put(cv, &fonts::Font2, v.clock, x0 + kClockW / 2, kChipY + kChipH / 2, {200, 205, 215},
+                lgfx::textdatum_t::middle_center);
+            cv.end_group();
+        }
+        const int hx = std::min(gx0 - 6, w - 56);
+        return {hx, 0, w - hx, 44};
     }
 
     static Rect admin_chip(Canvas& cv, const HudView& v)
@@ -524,9 +532,11 @@ public:
 
     static void boot_hint(Canvas& cv)
     {
-        static constexpr const char* kHint = "swipe: apps   top-right: quick settings";
+        const char* kHint = kFaceHint;
         const int w = cv.width(), h = cv.height();
-        const int box_w = int(std::strlen(kHint)) * 7 + 16, box_h = 16;
+        cv.setFont(&fonts::Font2);
+        cv.setTextSize(1);
+        const int box_w = cv.textWidth(kHint) + 20, box_h = 18;
         const int x0 = w / 2 - box_w / 2, y0 = h - box_h - 4;
         cv.begin_group(x0, y0, box_w, box_h);
         cv.fillRoundRect(x0, y0, box_w, box_h, box_h / 2, cv.color565(20, 22, 28));

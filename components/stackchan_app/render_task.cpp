@@ -16,7 +16,6 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
-#include "app_launcher.hpp"
 #include "avatar/avatar.hpp"
 #include "avatar/canvas.hpp"
 #include "avatar/canvas_m5gfx.hpp"
@@ -150,11 +149,8 @@ void render_task_entry(void* arg)
             xSemaphoreGive(g_snap_done);
         }
 
-        // On-device overlays (the tabbed settings UI and the swipe-open app
-        // launcher) take over the display while shown. The settings UI wins
-        // over the launcher (an app card can open it). Both render lazily and
-        // return whether they repainted.
-        // App screens sit above everything.
+        // App screens (the launcher is one) take over the display while
+        // shown. They render lazily and return whether they repainted.
         if (screens::active()) {
             if (screens::draw(canvas, now_ms)) {
                 int px, py, pw, ph;
@@ -171,15 +167,6 @@ void render_task_entry(void* arg)
             continue;
         }
 
-        if (launcher::active()) {
-            const bool repainted = launcher::draw(canvas);
-            if (repainted) {
-                canvas.end_frame();
-            }
-            ui_was_active = true;
-            vTaskDelay(kPeriodTicks);
-            continue;
-        }
         if (ui_was_active) {
             // Returning to the avatar — force a full repaint so the direct
             // strategy clears the whole panel (UI content) before redrawing.

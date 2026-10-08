@@ -182,11 +182,16 @@ struct HudView {
 
 // Where the HUD drew things a finger can use (w = 0: not shown).
 struct HudHits {
-    Rect strip; // the server stats: opens the dashboards
+    Rect strip; // the tier's line / server stats (Roombot: the player)
     Rect start; // opens the launcher (Luna's start button)
-    Rect tray;  // opens quick settings (Luna's tray clock)
+    Rect quick; // the gear: opens quick settings (every theme draws one)
     Rect admin; // the admin countdown: a tap ends admin rights now
 };
+
+// The face's hint (after boot, after the first wake of a day): the same
+// words in every theme, naming the gestures and the gear the HUD draws.
+// Fits Terminal's 39 columns.
+inline constexpr const char* kFaceHint = "Swipe: apps  Gear: settings  Pat: talk";
 
 struct HeaderSpec {
     const char* title = "";
@@ -335,9 +340,6 @@ public:
     virtual Rect close_hit() const;
     virtual Rect back_hit() const;
     virtual Rect action_hit() const;
-    // A title-bar target that opens the launcher from any screen (Luna's
-    // start button); w = 0: none.
-    virtual Rect menu_hit() const { return {}; }
 
     virtual Rgb ink(Ink i) const = 0;
     virtual const lgfx::IFont* font(Font f) const = 0;

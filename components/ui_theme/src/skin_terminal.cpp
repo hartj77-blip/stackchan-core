@@ -397,12 +397,16 @@ public:
             const bool dim = v.status_pulse && (v.now_ms / 500u) % 2u == 1u;
             t(cv, s, float((kCols - int(s.size())) / 2), 0, dim ? kDim : kFg);
         }
+        // The gear (quick settings) in the top-right cell pair, drawn as a
+        // shape so it matches the hint's "Gear" in every theme.
+        Skin::glyph(cv, Glyph::Gear, kW - 12, kCh / 2, 13, kFg, kBg);
         if (v.battery >= 0) {
             char b[20];
             std::snprintf(b, sizeof(b), "bat %d%%", v.battery);
-            t(cv, b, float(kCols - int(std::strlen(b))), 0, v.battery < 20 ? kAmber : kDim);
+            t(cv, b, float(kCols - 3 - int(std::strlen(b))), 0, v.battery < 20 ? kAmber : kDim);
         }
         cv.end_group();
+        hits.quick = {kW - 48, 0, 48, 44};
         if (v.admin_left > 0) {
             char a[40];
             std::snprintf(a, sizeof(a), "[sudo %d:%02d %.10s] [exit]", v.admin_left / 60, v.admin_left % 60,
@@ -417,7 +421,7 @@ public:
         cv.begin_group(0, y, kW, kCh);
         cv.fillRect(0, y, kW, kCh, c565(cv, kFaint));
         if (v.boot_hint) {
-            t(cv, "swipe: apps   top-right: settings", 0, 14, kFg);
+            t(cv, lower(kFaceHint), 0, 14, kFg);
             cv.end_group();
             return;
         }

@@ -68,9 +68,6 @@ struct Hooks {
     bool (*knock)() = nullptr;
     // The Alive glow goes quieter (watching / listening along).
     bool (*quiet_glow)() = nullptr;
-    // A right-half swipe on the face: back to what's going on (the player);
-    // false = the core's (the last app, else the apps).
-    bool (*resume)() = nullptr;
     // A pat opened the listen gate (Roombot: pause the music for the talk).
     void (*listen_opened)() = nullptr;
 };
