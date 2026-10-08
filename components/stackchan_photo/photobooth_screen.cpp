@@ -217,7 +217,6 @@ std::string new_photo_name(const std::vector<std::string>& existing)
 // ---- screens ---------------------------------------------------------------------
 
 void open_decorate();
-void open_gallery_from(bool from_booth);
 void open_viewer(std::vector<std::string> names, std::size_t index);
 
 void flash_ring()
@@ -296,7 +295,7 @@ public:
             return;
         }
         if (hits_.photos.hit(x, y)) {
-            open_gallery_from(true);
+            open_gallery();
             return;
         }
         if (hits_.shutter.hit(x, y)) shutter();
@@ -803,9 +802,8 @@ private:
 
 class GalleryScreen final : public screens::Screen {
 public:
-    void begin(bool from_booth)
+    void begin()
     {
-        from_booth_ = from_booth;
         page_ = 0;
         reload();
     }
@@ -853,7 +851,7 @@ public:
         std::snprintf(title, sizeof(title), "Photos (%u)", static_cast<unsigned>(names_.size()));
         ui::GalleryView v;
         v.title = title;
-        v.back = from_booth_;
+        v.back = screens::show_back(*this);
         v.thumb_w = kThumbW;
         v.thumb_h = kThumbH;
         v.page = page_;
@@ -884,8 +882,8 @@ public:
             screens::close_all();
             return;
         }
-        if (from_booth_ && screens::hit_back(x, y)) {
-            screens::remove(*this);
+        if (screens::show_back(*this) && screens::hit_back(x, y)) {
+            screens::back();
             return;
         }
         std::lock_guard lock{mutex_};
@@ -927,7 +925,6 @@ private:
     std::vector<std::string> names_;
     std::vector<std::vector<std::uint16_t>> thumbs_;
     bool loading_ = false;
-    bool from_booth_ = false;
     bool reload_on_show_ = false;
     int page_ = 0;
 };
@@ -965,7 +962,6 @@ public:
                                                  .back = true,
                                                  .close = true,
                                                  .action = confirm_ms_ != 0 ? "Sure?" : "Delete",
-                                                 .action_bg = rgb(170, 60, 70),
                                                  .action_level = ui::Level::Crit,
                                                  .icon = "photobooth"});
         ui::skin().finish(cv);
@@ -1051,12 +1047,6 @@ void open_decorate()
     screens::push(g_decorate);
 }
 
-void open_gallery_from(bool from_booth)
-{
-    g_gallery.begin(from_booth);
-    screens::push(g_gallery);
-}
-
 void open_viewer(std::vector<std::string> names, std::size_t index)
 {
     g_viewer.begin(std::move(names), index);
@@ -1084,7 +1074,8 @@ void open()
 
 void open_gallery()
 {
-    open_gallery_from(false);
+    g_gallery.begin();
+    screens::push(g_gallery);
 }
 
 void reload_stickers()

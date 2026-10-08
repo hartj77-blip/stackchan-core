@@ -116,20 +116,36 @@ std::uint32_t version()
 
 // ---- Skin defaults ----------------------------------------------------------
 
-Rect Skin::close_hit() const
+namespace detail {
+
+// Written by header() on the render task, read by the touch loop; a torn
+// read costs at most one tap on the previous layout.
+HeaderHits& header_hits()
 {
-    return {320 - 50, 0, 50, std::max(44, bar_h() + 6)};
+    static HeaderHits h;
+    return h;
 }
 
-Rect Skin::back_hit() const
+Rect finger(Rect r)
 {
-    return {0, 0, 56, std::max(44, bar_h() + 6)};
+    if (r.w <= 0) return {};
+    const int w = std::max(44, r.w), h = std::max(44, r.h);
+    int x = r.x - (w - r.w) / 2, y = r.y - (h - r.h) / 2;
+    x = std::clamp(x, 0, 320 - w);
+    y = std::clamp(y, 0, 240 - h);
+    return {x, y, w, h};
 }
 
-Rect Skin::action_hit() const
+} // namespace detail
+
+void forget_header()
 {
-    return {320 - 56 - 92 - 10, 0, 100, std::max(44, bar_h() + 6)};
+    detail::header_hits() = {};
 }
+
+Rect Skin::close_hit() const { return detail::header_hits().close; }
+Rect Skin::back_hit() const { return detail::header_hits().back; }
+Rect Skin::action_hit() const { return detail::header_hits().action; }
 
 void Skin::message(Canvas& cv, const char* t) const
 {

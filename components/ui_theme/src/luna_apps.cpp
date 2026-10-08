@@ -23,7 +23,7 @@ namespace stackchan::ui::detail::luna {
 
 namespace {
 
-constexpr int kW = 320, kH = 240, kBarH = 30;
+constexpr int kW = 320, kH = 240, kBarH = 36; // as skin_luna.cpp
 
 const Rgb kBeige = hex(0xECE9D8), kText = hex(0x000000), kDim = hex(0x6D6D6D), kSel = hex(0x316AC5);
 const Rgb kWhite = hex(0xFFFFFF), kFrame = hex(0xD0D0BF), kBlueText = hex(0x0A246A);
@@ -422,16 +422,16 @@ void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits)
         }
         return;
     }
-    // [ Alarms: Mon 5:30 AM ] [ gear ] [ OK ]
+    // [ Alarms: Mon 5:30 AM ] [ gear ] [ OK ]: Alarms is the default button.
     constexpr int kY = 196, kH2 = 38;
-    s.button(cv, 6, kY, 182, kH2, nullptr, false);
+    s.button(cv, 6, kY, 182, kH2, nullptr, true);
     put(cv, kLunaB13, "Alarms", 16, kY + kH2 / 2, kText);
     cv.setFont(kLuna13);
     put(cv, kLuna13, ellipsize(cv, v.alarm.empty() ? "none on" : v.alarm, 110).c_str(), 180, kY + kH2 / 2, hex(0x0046D5),
         lgfx::textdatum_t::middle_right);
     s.button(cv, 194, kY, 52, kH2, nullptr, false);
     s.glyph(cv, Glyph::Gear, 220, kY + kH2 / 2, 22, hex(0x4D6185), hex(0xF2F1EC));
-    s.button(cv, 252, kY, 62, kH2, "OK", true);
+    s.button(cv, 252, kY, 62, kH2, "OK", false);
     hits.alarms = {0, kY - 6, 191, kH - kY + 6};
     hits.gear = {191, kY - 6, 58, kH - kY + 6};
     hits.close = {249, kY - 6, kW - 249, kH - kY + 6};

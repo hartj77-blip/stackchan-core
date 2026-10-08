@@ -43,6 +43,13 @@ void gel(Canvas& cv, int x, int y, int w, const char* label, bool accent, bool g
     put(cv, f, label, x + w / 2, y + 12, white ? kWhite : kText, lgfx::textdatum_t::middle_center);
 }
 
+// Close: a clear gel with an X, as in the header.
+void close_gel(const Skin& s, Canvas& cv, int x, int y, bool g)
+{
+    gel(cv, x, y, 44, nullptr, false, g);
+    s.glyph(cv, Glyph::Close, x + 22, y + 12, 12, hex(0x202020), hex(0xEDEDED));
+}
+
 void metal_bar(Canvas& cv, int y, int h)
 {
     static const Stop kStops[] = {{0, hex(0xF0F0F0)}, {0.5f, hex(0xDCDCDC)}, {1, hex(0xC4C4C4)}};
@@ -137,8 +144,11 @@ void tile(const Skin& s, Canvas& cv, Rect r, const TileSpec& t, bool g)
     if (light) put(cv, lf, label.c_str(), tx, ly + 1, hex(0x16407F), datum);
     put(cv, lf, label.c_str(), tx, ly, fg, datum);
     if (t.sub != nullptr && t.sub[0] != '\0') {
-        cv.setFont(kAqua13);
-        put(cv, kAqua13, ellipsize(cv, t.sub, room).c_str(), tx, r.y + r.h / 2 + 10, light ? kWhite : kDim, datum);
+        cv.setFont(kAquaB13);
+        const std::string sub = ellipsize(cv, t.sub, room);
+        // On the blue gel: bold, with the label's dark shadow, so it reads.
+        if (light) put(cv, kAquaB13, sub.c_str(), tx, r.y + r.h / 2 + 11, hex(0x16407F), datum);
+        put(cv, kAquaB13, sub.c_str(), tx, r.y + r.h / 2 + 10, light ? kWhite : kDim, datum);
     }
 }
 
@@ -270,23 +280,23 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits, bo
     } else if (!blit(cv, g ? "graphite_metal" : "aqua_metal", 0, 0)) {
         cv.fillScreen(c565(cv, hex(0xC0C0C0)));
     }
-    // Top row: [Back] ... [•••] [Done]
+    // Top row: [Back] ... [i] [•••] [x]
     if (v.has_back) {
         gel(cv, 6, 4, 66, nullptr, false, g);
         cv.fillTriangle(16, 16, 23, 11, 23, 21, c565(cv, hex(0x202020)));
         put(cv, kAquaB13, "Back", 27, 16, kText);
         hits.back = {0, 0, 80, 40};
     }
-    gel(cv, kW - 62 - 58, 4, 52, nullptr, false, g);
-    s.glyph(cv, Glyph::More, kW - 62 - 32, 16, 14, hex(0x202020));
-    hits.more = {kW - 62 - 64, 0, 60, 40};
+    gel(cv, kW - 50 - 58, 4, 52, nullptr, false, g);
+    s.glyph(cv, Glyph::More, kW - 50 - 32, 16, 14, hex(0x202020));
+    hits.more = {kW - 50 - 62, 0, 58, 44};
     if (!v.video) { // the track's details, beside "..."
-        gel(cv, kW - 62 - 58 - 58, 4, 52, nullptr, false, g);
-        s.glyph(cv, Glyph::Info, kW - 62 - 58 - 32, 16, 13, hex(0x202020), hex(0xE8E8E8));
-        hits.details = {kW - 62 - 64 - 58, 0, 58, 40};
+        gel(cv, kW - 50 - 58 - 58, 4, 52, nullptr, false, g);
+        s.glyph(cv, Glyph::Info, kW - 50 - 58 - 32, 16, 13, hex(0x202020), hex(0xE8E8E8));
+        hits.details = {kW - 50 - 62 - 58, 0, 58, 44};
     }
-    gel(cv, kW - 62, 4, 56, "Done", true, g);
-    hits.close = {kW - 66, 0, 66, 40};
+    close_gel(s, cv, kW - 50, 4, g);
+    hits.close = {kW - 54, 0, 54, 44};
     if (v.video) {
         cv.setFont(kAquaB13);
         const int left = v.has_back ? 80 : 8;
@@ -486,20 +496,22 @@ void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits, bool 
         if (!v.alarm.empty()) lit(cv, kAquaB13, ("Alarm " + v.alarm).c_str(), kW / 2, 216, lgfx::textdatum_t::middle_center);
         return;
     }
-    // A metal bar: [Alarms  Mon 5:30 AM] [gear] [Done]
+    // A metal bar: [Alarms  Mon 5:30 AM] [gear] [x]. Alarms is what people
+    // come here for, so it's the blue one; Close is plain.
     constexpr int kY = 194;
     toolbar(s, cv, Rect{0, kY, kW, kH - kY}, g);
-    gel(cv, 8, kY + 11, 190, nullptr, false, g);
-    put(cv, kAquaB13, "Alarms", 22, kY + 23, kText);
+    gel(cv, 8, kY + 11, 202, nullptr, true, g);
+    const bool white = !g;
+    put(cv, kAquaB13, "Alarms", 22, kY + 23, white ? hex(0xFFFFFF) : kText);
     cv.setFont(kAqua13);
-    put(cv, kAqua13, ellipsize(cv, v.alarm.empty() ? "none on" : v.alarm, 110).c_str(), 186, kY + 23,
-        g ? hex(0x4A5560) : hex(0x1F4FA0), lgfx::textdatum_t::middle_right);
-    gel(cv, 206, kY + 11, 44, nullptr, false, g);
-    s.glyph(cv, Glyph::Gear, 228, kY + 23, 16, hex(0x2E2E2E), hex(0xEDEDED));
-    gel(cv, 258, kY + 11, 56, "Done", true, g);
-    hits.alarms = {0, kY - 4, 202, kH - kY + 4};
-    hits.gear = {202, kY - 4, 52, kH - kY + 4};
-    hits.close = {254, kY - 4, kW - 254, kH - kY + 4};
+    put(cv, kAqua13, ellipsize(cv, v.alarm.empty() ? "none on" : v.alarm, 120).c_str(), 198, kY + 23,
+        white ? hex(0xFFFFFF) : hex(0x2E3540), lgfx::textdatum_t::middle_right);
+    gel(cv, 218, kY + 11, 44, nullptr, false, g);
+    s.glyph(cv, Glyph::Gear, 240, kY + 23, 16, hex(0x2E2E2E), hex(0xEDEDED));
+    close_gel(s, cv, 268, kY + 11, g);
+    hits.alarms = {0, kY - 4, 214, kH - kY + 4};
+    hits.gear = {214, kY - 4, 52, kH - kY + 4};
+    hits.close = {266, kY - 4, kW - 266, kH - kY + 4};
 }
 
 // ---- Photo Booth ------------------------------------------------------------------------
@@ -520,8 +532,8 @@ void camera(const Skin& s, Canvas& cv, const CameraView& v, CameraHits& hits, bo
     cv.drawFastHLine(0, kBar + 1, kW, c565(cv, hex(0xE8E8E8)));
     gel(cv, 10, kBar + 14, 84, "Photos", false, g, kAquaB15);
     hits.photos = {0, kBar - 6, 104, kH - kBar + 6};
-    gel(cv, kW - 72, kBar + 14, 62, "Done", true, g, kAquaB15);
-    hits.close = {kW - 82, kBar - 6, 82, kH - kBar + 6};
+    close_gel(s, cv, kW - 56, kBar + 14, g);
+    hits.close = {kW - 66, kBar - 6, 66, kH - kBar + 6};
     // The shutter, up in the bar: red, with the camera on it.
     blit(cv, "aqua_shutter", kW / 2 - 32, kBar - 10);
     s.glyph(cv, Glyph::Camera, kW / 2, kBar + 22, 20, kWhite, hex(0xD02A20));

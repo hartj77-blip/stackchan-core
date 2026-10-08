@@ -25,7 +25,7 @@ namespace stackchan::ui::detail {
 namespace {
 
 constexpr int kW = 320, kH = 240;
-constexpr int kBarH = 30;     // title bar
+constexpr int kBarH = 36;     // title bar
 constexpr int kToolH = 30;    // toolbar row under it (range control)
 constexpr int kStatusH = 22;  // Finder-style status line
 
@@ -75,11 +75,6 @@ public:
     ThemeId id() const override { return ThemeId::Aqua; }
     int bar_h() const override { return kBarH; }
     int content_y() const override { return kBarH + 4; }
-    // Where header() last drew its controls (render task writes, the touch
-    // loop reads; at worst one tap lands on the previous screen's layout).
-    Rect close_hit() const override { return close_; }
-    Rect back_hit() const override { return back_; }
-    Rect action_hit() const override { return action_; }
     Rgb face_fg() const override { return hex(0x1A1A1A); }
     Rgb face_bg() const override { return hex(0x000000); } // the orb glows on black
     bool draws_battery() const override { return true; }
@@ -141,7 +136,14 @@ public:
         cv.drawFastHLine(0, y + h - 1, kW, c565(cv, hex(0x8A8A8A)));
     }
 
-    // A gel capsule with a label; accent = the blue (default / Done) button.
+    // Close: a clear gel with an X (the same mark as every theme's close).
+    void close_gel(Canvas& cv, int x, int y) const
+    {
+        gel(cv, x, y, 44, nullptr, false);
+        glyph(cv, Glyph::Close, x + 22, y + 12, 12, hex(0x202020), hex(0xEDEDED));
+    }
+
+    // A gel capsule with a label; accent = the blue (default) button.
     void gel(Canvas& cv, int x, int y, int w, const char* label, bool accent, const lgfx::IFont* f = nullptr) const
     {
         blit3(cv, capsule(accent), x, y, w);
@@ -156,22 +158,24 @@ public:
 
     void background(Canvas& cv) const override { pinstripe(cv, 0, kH); }
 
-    // [< Back]   Title   [action] [Done]
+    // [< Back]   Title   [action] [x]
     void header(Canvas& cv, const HeaderSpec& h) const override
     {
         metal(cv, 0, kBarH);
-        back_ = close_ = action_ = {};
+        HeaderHits& hh = header_hits();
+        hh = {};
+        constexpr int gy = (kBarH - 24) / 2, ty = kBarH / 2; // the gels are 24 px
         int left = 8, right = kW - 8;
         if (h.close) {
-            gel(cv, kW - 62, 3, 56, "Done", true);
-            close_ = {kW - 70, 0, 70, 44};
-            right = kW - 68;
+            close_gel(cv, kW - 50, gy);
+            hh.close = finger({kW - 50, gy, 44, 24});
+            right = kW - 56;
         }
         if (h.back) {
-            gel(cv, 6, 3, 66, nullptr, false);
-            cv.fillTriangle(16, 15, 23, 10, 23, 20, c565(cv, hex(0x202020)));
-            put(cv, kAquaB13, "Back", 27, 15, kText);
-            back_ = {0, 0, 80, 44};
+            gel(cv, 6, gy, 66, nullptr, false);
+            cv.fillTriangle(16, ty, 23, ty - 5, 23, ty + 5, c565(cv, hex(0x202020)));
+            put(cv, kAquaB13, "Back", 27, ty, kText);
+            hh.back = finger({6, gy, 66, 24});
             left = 78;
         }
         if (h.action != nullptr && !is_range(h.action)) {
@@ -179,14 +183,14 @@ public:
             cv.setFont(kAquaB13);
             const int w = int(cv.textWidth(h.action)) + (h.action_level != Level::Unknown ? 34 : 22);
             const int x = right - w;
-            gel(cv, x, 3, w, nullptr, false);
+            gel(cv, x, gy, w, nullptr, false);
             int tx = x + 11;
             if (h.action_level != Level::Unknown) {
-                blit(cv, status_light(h.action_level), x + 8, 8);
+                blit(cv, status_light(h.action_level), x + 8, ty - 7);
                 tx += 14;
             }
-            put(cv, kAquaB13, h.action, tx, 15, kText);
-            action_ = {x - 4, 0, w + 6, 44};
+            put(cv, kAquaB13, h.action, tx, ty, kText);
+            hh.action = finger({x, gy, w, 24});
             right = x - 6;
         }
         if (h.title != nullptr && h.title[0] != '\0') {
@@ -196,7 +200,7 @@ public:
             if (x - tw / 2 < left) x = left + tw / 2;
             if (x + tw / 2 > right) x = right - tw / 2;
             cv.setClipRect(left, 0, std::max(0, right - left), kBarH);
-            put(cv, kAquaB15, h.title, x, 15, kText, lgfx::textdatum_t::middle_center);
+            put(cv, kAquaB15, h.title, x, ty, kText, lgfx::textdatum_t::middle_center);
             cv.clearClipRect();
         }
         if (is_range(h.action)) {
@@ -205,7 +209,7 @@ public:
             static const char* const kLabels[] = {"1 Hour", "24 Hours", "7 Days"};
             const int sel = std::strcmp(h.action, "1h") == 0 ? 0 : std::strcmp(h.action, "24h") == 0 ? 1 : 2;
             segmented(cv, 40, kBarH + 2, 240, 24, kLabels, 3, sel);
-            action_ = {30, kBarH - 2, 260, kToolH + 6};
+            hh.action = {30, kBarH - 2, 260, kToolH + 6};
         }
     }
 
@@ -321,7 +325,7 @@ public:
     {
         pinstripe(cv, kBarH, kH);
         header(cv, h);
-        hits.action = action_;
+        hits.action = action_hit();
         if (!v.have) {
             message(cv, v.waiting);
             return;
@@ -456,49 +460,68 @@ public:
 
     // ---- launcher: the desktop and the Dock ----
 
+    // The desktop: places as desktop icons (top left), the apps in the Dock,
+    // each label under its own icon, page dots under the Dock.
     void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
                   LauncherHits& hits) const override
     {
-        constexpr int kPerPage = 5;
+        constexpr int kPerPage = 5, kSlot = 61, kIconY = 140, kDockY = 152, kLabelY = 198;
         if (!blit(cv, g_ ? "graphite_desktop" : "aqua_desktop", 0, 0)) cv.fillScreen(c565(cv, hex(0x2C6FD8)));
         menubar(cv, nullptr, nullptr, -1, nullptr, false);
-        gel(cv, kW - 66, 30, 58, "Done", true);
-        hits.close = {kW - 80, 24, 80, 40};
-        // Desktop shortcuts, top left (Finder's desktop icons).
-        // (Two fit left of the Done button.)
+        close_gel(cv, kW - 50, 28);
+        hits.close = finger({kW - 50, 28, 44, 24});
         hits.place_count = 0;
-        for (int i = 0; i < std::min(2, int(places.size())); ++i) {
+        for (int i = 0; i < std::min(3, int(places.size())); ++i) {
             const PlaceView& p = places[std::size_t(i)];
-            const int ix = 10 + i * 70, iy = 30;
+            const int ix = 6 + i * 74, iy = 30;
             char icon[32];
             std::snprintf(icon, sizeof(icon), "aqua_icon_%s", p.icon);
-            blit(cv, icon, ix + 8, iy);
+            blit(cv, icon, ix + 13, iy);
             cv.setFont(kAquaB13);
-            const int lw = cv.textWidth(p.label) + 10;
-            cv.fillSmoothRoundRect(ix + 35 - lw / 2, iy + 56, lw, 18, 9, c565(cv, hex(0x16407F)));
-            put(cv, kAquaB13, p.label, ix + 35, iy + 65, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
-            hits.places[i] = {ix, iy - 4, 70, 82};
+            const std::string label = fit(cv, p.label, 70);
+            const int lw = cv.textWidth(label.c_str()) + 10;
+            cv.fillSmoothRoundRect(ix + 37 - lw / 2, iy + 54, lw, 18, 9, c565(cv, hex(0x16407F)));
+            put(cv, kAquaB13, label.c_str(), ix + 37, iy + 63, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
+            hits.places[i] = {ix, iy - 4, 74, 80};
             hits.place_ids[i] = p.id;
             ++hits.place_count;
         }
+        const int pages = apps.empty() ? 1 : (int(apps.size()) + kPerPage - 1) / kPerPage;
         hits.per_page = kPerPage;
+        hits.pages = pages;
         hits.first = page * kPerPage;
         hits.count = 0;
-        blit(cv, "aqua_dock", 8, 184);
+        blit(cv, "aqua_dock", 8, kDockY);
         const int n = std::min(kPerPage, int(apps.size()) - page * kPerPage);
+        const int x0 = kW / 2 - n * kSlot / 2;
         for (int i = 0; i < n; ++i) {
             const AppView& a = apps[std::size_t(page * kPerPage + i)];
-            const int cx = 44 + i * 58;
+            const int cx = x0 + i * kSlot + kSlot / 2;
             char name[32];
             std::snprintf(name, sizeof(name), "aqua_icon_%s", a.icon);
-            if (!blit(cv, name, cx - 27, 176)) cv.fillSmoothRoundRect(cx - 22, 182, 44, 44, 10, c565(cv, hex(0x8E8E93)));
-            // Every label shows (no hover on a touch screen); regular weight so
-            // five fit side by side.
+            if (!blit(cv, name, cx - 24, kIconY)) cv.fillSmoothRoundRect(cx - 22, kIconY + 2, 44, 44, 10, c565(cv, hex(0x8E8E93)));
+            // The label under its icon (no hover on a touch screen): one or
+            // two lines, on a dark pill so it reads over the glass.
             cv.setFont(kAqua13);
-            const int lw = std::min(56, int(cv.textWidth(a.label)) + 10);
-            cv.fillSmoothRoundRect(cx - lw / 2, 152, lw, 20, 10, c565(cv, hex(0x1E1E1E)));
-            put(cv, kAqua13, fit(cv, a.label, 50).c_str(), cx, 162, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
-            hits.apps[hits.count++] = {cx - 29, 148, 58, 92};
+            // Words wrap (two lines at most); a single long word is cut.
+            const std::string label = a.label;
+            const std::vector<std::string> lines = label.find(' ') == std::string::npos
+                                                       ? std::vector<std::string>{fit(cv, label, kSlot - 1)}
+                                                       : wrap_lines(cv, label, kSlot - 1, 2);
+            int lw = 0;
+            for (const auto& l : lines) lw = std::max(lw, int(cv.textWidth(l.c_str())));
+            const int lh = 13 * int(lines.size()) + 4;
+            cv.fillSmoothRoundRect(cx - lw / 2 - 4, kLabelY - 2, lw + 8, lh, 7, c565(cv, hex(0x1E1E1E)));
+            for (std::size_t k = 0; k < lines.size(); ++k) {
+                put(cv, kAqua13, lines[k].c_str(), cx, kLabelY + 5 + int(k) * 13, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
+            }
+            hits.apps[hits.count++] = {cx - kSlot / 2, kIconY - 6, kSlot, kH - kIconY + 6};
+        }
+        if (pages > 1) {
+            int dx = kW / 2 - (pages - 1) * 6;
+            for (int i = 0; i < pages; ++i, dx += 12) {
+                cv.fillSmoothCircle(dx, kH - 5, 3, i == page ? c565(cv, hex(0xFFFFFF)) : c565(cv, hex(0x7FA3D9)));
+            }
         }
     }
 
@@ -624,7 +647,6 @@ public:
 
 private:
     bool g_;
-    mutable Rect close_, back_, action_;
 };
 
 } // namespace

@@ -150,6 +150,7 @@ struct LauncherHits {
     int count = 0;    // apps drawn on this page
     int first = 0;    // index of apps[0]
     int per_page = 0; // how many fit on a page in this skin
+    int pages = 0;    // pages in all (apps and the places a skin lists with them)
     Rect close;    // back to the face
 };
 
@@ -333,13 +334,16 @@ public:
     virtual ~Skin() = default;
     virtual ThemeId id() const = 0;
 
-    // Geometry: the header bar, where content starts, the header hit areas
-    // (always at least 44 px for a finger, whatever the drawn size).
+    // Geometry: the header bar, where content starts, and where the last
+    // header() drew Back / Close / the action (each at least 44 px for a
+    // finger; w = 0 when it wasn't drawn, so nothing invisible can be hit).
+    // Every skin draws Back as a left arrow at the top left and Close as an
+    // X at the top right.
     virtual int bar_h() const = 0;
     virtual int content_y() const { return bar_h() + 4; }
-    virtual Rect close_hit() const;
-    virtual Rect back_hit() const;
-    virtual Rect action_hit() const;
+    Rect close_hit() const;
+    Rect back_hit() const;
+    Rect action_hit() const;
 
     virtual Rgb ink(Ink i) const = 0;
     virtual const lgfx::IFont* font(Font f) const = 0;
@@ -367,6 +371,8 @@ public:
     // ---- whole screens ----
     virtual void overview(Canvas& cv, const OverviewView& v, const HeaderSpec& h, OverviewHits& hits) const = 0;
     virtual void page(Canvas& cv, const PageView& v, const HeaderSpec& h, PageHits& hits) const = 0;
+    // Every skin offers every app and every place (up to 4), however it lays
+    // them out, and says where Close went (hits.close: back to the face).
     virtual void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
                           LauncherHits& hits) const = 0;
     // Drawn over the face each frame; says where its targets are.
@@ -416,6 +422,8 @@ const char* product_title();
 const char* product_host();
 
 void set_dark(bool dark);
+// A different screen is on top: drop the header targets until it draws its own.
+void forget_header();
 // Tests: hold dark on or off regardless of set_dark (-1 = stop holding).
 void force_dark(int dark);
 bool dark();

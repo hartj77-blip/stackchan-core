@@ -243,10 +243,10 @@ void list_row(const Skin&, Canvas& cv, Rect r, const ListRowSpec& row)
         put(cv, kTerm16, cut(lower(row.sub), cols).c_str(), x, r.y + r.h / 2 + 9, kDim);
     }
     if (row.progress >= 0) {
-        const int cells = std::min(12, cols), n = int(std::lround(std::clamp(row.progress, 0.0f, 1.0f) * cells));
-        for (int i = 0; i < cells; ++i) {
-            put(cv, kTerm16, "\xE2\x96\xA0", x + i * kCw, r.y + r.h - 8, i < n ? kFg : kFaint);
-        }
+        // A thin bar along the bottom edge, under both lines (never through text).
+        const int w = std::min(12, cols) * kCw, n = int(std::lround(std::clamp(row.progress, 0.0f, 1.0f) * w));
+        cv.fillRect(x, r.y + r.h - 4, w, 2, c565(cv, kFaint));
+        cv.fillRect(x, r.y + r.h - 4, n, 2, c565(cv, kFg));
     }
     if (!row.right.empty()) put(cv, kTerm16, lower(row.right).c_str(), r.x + r.w - 8, r.y + r.h / 2, kDim, lgfx::textdatum_t::middle_right);
 }
@@ -407,15 +407,16 @@ void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits)
     // [ alarms  mon 5:30 am ] [ cfg ] [ x ]
     const int y = cy(12) + 6, h = kH - y - 6;
     const int ax = cx(0), aw = 25 * kCw - 4, gx = cx(25), gw = 7 * kCw - 4, xx = cx(32), xw = 7 * kCw - 4;
-    cv.drawRoundRect(ax, y, aw, h, 4, c565(cv, dim));
-    put(cv, kTerm16, "alarms", ax + 10, y + h / 2, fg);
+    // alarms is the main one (filled); [x] is plain.
+    cv.fillRect(ax, y, aw, h, c565(cv, faint));
+    cv.drawRoundRect(ax, y, aw, h, 4, c565(cv, fg));
+    put(cv, kTerm16, "alarms", ax + 10, y + h / 2, v.night ? fg : kTitle);
     put(cv, kTerm16, cut(lower(v.alarm.empty() ? "none on" : v.alarm), 16).c_str(), ax + aw - 10, y + h / 2,
         v.night ? fg : kTitle, lgfx::textdatum_t::middle_right);
     cv.drawRoundRect(gx, y, gw, h, 4, c565(cv, dim));
     put(cv, kTerm16, "cfg", gx + gw / 2, y + h / 2, fg, lgfx::textdatum_t::middle_center);
-    cv.fillRect(xx, y, xw, h, c565(cv, faint));
-    cv.drawRoundRect(xx, y, xw, h, 4, c565(cv, fg));
-    put(cv, kTerm16, "x", xx + xw / 2, y + h / 2, v.night ? fg : kTitle, lgfx::textdatum_t::middle_center);
+    cv.drawRoundRect(xx, y, xw, h, 4, c565(cv, dim));
+    put(cv, kTerm16, "x", xx + xw / 2, y + h / 2, fg, lgfx::textdatum_t::middle_center);
     hits.alarms = {0, y - 8, gx - 2, kH - y + 8};
     hits.gear = {gx - 2, y - 8, xx - gx, kH - y + 8};
     hits.close = {xx - 2, y - 8, kW - xx + 2, kH - y + 8};

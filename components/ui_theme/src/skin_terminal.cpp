@@ -114,9 +114,6 @@ public:
     ThemeId id() const override { return ThemeId::Terminal; }
     int bar_h() const override { return kCh; }
     int content_y() const override { return kCh + 2; }
-    Rect close_hit() const override { return {kW - 48, 0, 48, 44}; }
-    Rect back_hit() const override { return {0, 0, 48, 44}; }
-    Rect action_hit() const override { return {kW - 48 - 96, 0, 96, 44}; }
     Rgb face_fg() const override { return kFg; }
     Rgb face_bg() const override { return kBg; }
     bool draws_battery() const override { return true; }
@@ -158,10 +155,13 @@ public:
     void header(Canvas& cv, const HeaderSpec& h) const override
     {
         cv.fillRect(0, 0, kW, kCh, c565(cv, kBg));
+        HeaderHits& hh = header_hits();
+        hh = {};
         int col = 0;
         if (h.back) {
-            t(cv, "<-", 0, 0, kTitle);
-            col = 3;
+            t(cv, "[<]", 0, 0, kTitle);
+            hh.back = finger({cx(0), 0, 3 * kCw, kCh});
+            col = 4;
         }
         t(cv, product_host(), float(col), 0, kFg);
         col += int(std::strlen(product_host()));
@@ -176,13 +176,15 @@ public:
         int right = kCols;
         if (h.close) {
             right -= 3;
-            t(cv, "[x]", float(right), 0, kDim);
+            t(cv, "[x]", float(right), 0, kTitle);
+            hh.close = finger({cx(right), 0, 3 * kCw, kCh});
         }
         if (h.action != nullptr) {
             const std::string a = "[" + lower(h.action) + "]";
             right -= int(a.size()) + 1;
             const Rgb c = h.action_level == Level::Unknown ? kTitle : level_rgb(h.action_level);
             t(cv, a, float(right), 0, c);
+            hh.action = finger({cx(right), 0, int(a.size()) * kCw, kCh});
         }
     }
 
@@ -350,37 +352,42 @@ public:
 
     // ---- launcher: an "ls" in a box ----
 
-    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>&, int page,
+    // A boxed list: the apps, then the places, numbered through every page;
+    // the name in a fixed column, the live line after a gap.
+    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
                   LauncherHits& hits) const override
     {
-        constexpr int kPerPage = 5;
+        constexpr int kPerPage = 5, kNameW = 13;
         background(cv);
         header(cv, HeaderSpec{"apps", false, true, nullptr, Level::Unknown});
         hits.close = close_hit();
-        hits.per_page = kPerPage;
-        hits.first = page * kPerPage;
-        hits.count = 0;
-        char n[16];
-        std::snprintf(n, sizeof(n), "%u", unsigned(apps.size()));
+        const std::vector<LauncherItem> items = launcher_items(apps, places);
+        launcher_page(hits, items, std::size_t(page * kPerPage), kPerPage);
         box(cv, 0, 1, kCols, 13, "apps", kDim);
-        t(cv, n, float(kCols - 2), 1, kDim);
         for (int i = 0; i < kPerPage; ++i) {
             const int idx = page * kPerPage + i;
-            if (idx >= int(apps.size())) break;
-            const AppView& a = apps[std::size_t(idx)];
+            if (idx >= int(items.size())) break;
+            const LauncherItem& it = items[std::size_t(idx)];
             const int row = 3 + i * 2;
-            hits.apps[hits.count++] = {cx(1), cy(row) - 8, (kCols - 2) * kCw, kCh + 16};
-            t(cv, sup(idx % 6), 2, row, kDim);
-            t(cv, lower(a.label), 4, row, kFg);
-            const std::string sub = lower(!a.status.empty() ? a.status : std::string(a.subtitle));
-            t(cv, sub.substr(0, 22), 15, row, kDim);
+            launcher_hit(hits, it, {cx(1), cy(row) - 8, (kCols - 2) * kCw, kCh + 16});
+            char num[12];
+            std::snprintf(num, sizeof(num), "%2d", idx + 1);
+            t(cv, num, 1, row, kDim);
+            std::string name = lower(it.label());
+            if (int(name.size()) > kNameW) name = name.substr(0, std::size_t(kNameW - 1)) + "~";
+            t(cv, name, 4, row, kFg);
+            std::string sub;
+            if (it.app != nullptr) sub = lower(!it.app->status.empty() ? it.app->status : std::string(it.app->subtitle));
+            else sub = "~/" + lower(it.place->id);
+            const int room = kCols - 2 - (5 + kNameW);
+            if (int(sub.size()) > room) sub = sub.substr(0, std::size_t(room - 1)) + "~";
+            t(cv, sub, float(5 + kNameW), row, kDim);
         }
-        t(cv, "tap", 0, 14, kFg);
-        t(cv, " open  ", 3, 14, kDim);
-        t(cv, "swipe", 10, 14, kFg);
-        t(cv, " more  ", 15, 14, kDim);
-        t(cv, "x", 22, 14, kFg);
-        t(cv, " face", 23, 14, kDim);
+        if (hits.pages > 1) {
+            char p[48];
+            std::snprintf(p, sizeof(p), "page %d/%d  swipe: more", page + 1, hits.pages);
+            t(cv, p, 0, 14, kDim);
+        }
     }
 
     // ---- HUD over the face: a dim prompt line, a tmux status line ----

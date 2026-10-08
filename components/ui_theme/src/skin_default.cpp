@@ -61,9 +61,6 @@ public:
     ThemeId id() const override { return ThemeId::Default; }
     int bar_h() const override { return kBarH; }
     int content_y() const override { return kContentY; }
-    Rect close_hit() const override { return {kW - kCloseW - 6, 0, kCloseW + 6, kBarH + 6}; }
-    Rect back_hit() const override { return {0, 0, kBackW + 6, kBarH + 6}; }
-    Rect action_hit() const override { return {kActionX - 4, 0, kActionW + 8, kBarH + 6}; }
     bool has_symbols() const override { return false; }
 
     Rgb ink(Ink i) const override
@@ -109,32 +106,41 @@ public:
     {
         const auto fg = cv.color565(230, 230, 235);
         cv.fillRect(0, 0, kW, kBarH, cv.color565(32, 36, 46));
+        HeaderHits& hh = header_hits();
+        hh = {};
         int title_x = 12;
         if (h.back) {
             cv.fillRect(0, 0, kBackW, kBarH, cv.color565(50, 54, 66));
             chevron(cv, kBackW / 2, kBarH / 2, 9, -1, fg);
+            hh.back = finger({0, 0, kBackW, kBarH});
             title_x = kBackW + 10;
         }
         int title_end = kW - 6;
         if (h.close) {
-            cv.fillRect(kW - kCloseW, 0, kCloseW, kBarH, cv.color565(120, 60, 60));
+            // Plain like Back: closing isn't the screen's main action.
+            cv.fillRect(kW - kCloseW, 0, kCloseW, kBarH, cv.color565(50, 54, 66));
             cross(cv, kW - kCloseW / 2, kBarH / 2, 8, fg);
+            hh.close = finger({kW - kCloseW, 0, kCloseW, kBarH});
             title_end = kW - kCloseW - 6;
         }
         if (h.action != nullptr) {
-            const std::uint16_t bg = h.action_level == Level::Unknown ? cv.color565(50, 60, 80)
+            const std::uint16_t bg = h.action_level == Level::Unknown ? cv.color565(50, 90, 150)
                                                                       : c565(cv, level_rgb(h.action_level), 0.45f);
             fill_button(cv, kActionX, 4, kActionW, kBarH - 8, h.action, bg, nullptr);
+            hh.action = finger({kActionX, 4, kActionW, kBarH - 8});
             title_end = kActionX - 6;
         }
         if (h.title != nullptr && h.title[0] != '\0') {
-            cv.setFont(&fonts::Font4);
+            // A title too long for the big font steps down a size, then cuts with "..".
+            const int room = std::max(0, title_end - title_x);
+            const lgfx::IFont* f = &fonts::Font4;
+            cv.setFont(f);
             cv.setTextSize(1);
-            cv.setTextDatum(lgfx::textdatum_t::middle_left);
-            cv.setTextColor(fg);
-            cv.setClipRect(title_x, 0, std::max(0, title_end - title_x), kBarH);
-            cv.drawString(h.title, title_x, kBarH / 2 + 1);
-            cv.clearClipRect();
+            if (cv.textWidth(h.title) > room) {
+                f = &fonts::FreeSansBold9pt7b;
+                cv.setFont(f);
+            }
+            put(cv, f, ellipsize(cv, h.title, room).c_str(), title_x, kBarH / 2 + 1, {230, 230, 235});
         }
     }
 
@@ -342,11 +348,14 @@ public:
 
     // ---- launcher: a card grid sized to the app count ----
 
-    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>&, int page,
+    // A card grid: the apps, then the places, sized to the count (3 x 3 up
+    // to 9, else 4 x 3 a page), page dots when there are more.
+    void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
                   LauncherHits& hits) const override
     {
         constexpr int kRows = 3, kMargin = 4, kGap = 4, kStripH = 6;
-        const int n = int(apps.size());
+        const std::vector<LauncherItem> items = launcher_items(apps, places);
+        const int n = int(items.size());
         const int cols = n <= 9 ? 3 : 4, per_page = cols * kRows;
         const int pages = n == 0 ? 1 : (n + per_page - 1) / per_page;
         const int cw = (kW - 2 * kMargin - (cols - 1) * kGap) / cols;
@@ -356,26 +365,29 @@ public:
         h.title = "Apps";
         header(cv, h);
         hits.close = close_hit();
-        hits.count = 0;
-        hits.first = page * per_page;
-        hits.per_page = per_page;
+        launcher_page(hits, items, std::size_t(page * per_page), per_page);
         const bool big = cols == 3;
         for (int slot = 0; slot < per_page; ++slot) {
             const int idx = page * per_page + slot;
             if (idx >= n) break;
-            const AppView& a = apps[std::size_t(idx)];
+            const LauncherItem& it = items[std::size_t(idx)];
             const int x = kMargin + (slot % cols) * (cw + kGap), y = kContentY + (slot / cols) * (ch + kGap);
-            hits.apps[hits.count++] = {x, y, cw, ch};
+            launcher_hit(hits, it, {x, y, cw, ch});
+            const std::uint16_t accent = it.app != nullptr ? it.app->color : cv.color565(110, 120, 140);
             cv.fillRoundRect(x, y, cw, ch, 8, cv.color565(40, 44, 54));
-            cv.fillRoundRect(x, y, cw, kStripH * 2, 8, a.color);
+            cv.fillRoundRect(x, y, cw, kStripH * 2, 8, accent);
             cv.fillRect(x, y + kStripH, cw, kStripH, cv.color565(40, 44, 54));
             const int label_y = y + kStripH + (ch - kStripH) * 2 / 5;
-            put(cv, big ? static_cast<const lgfx::IFont*>(&fonts::FreeSansBold9pt7b) : &fonts::Font2, a.label,
-                x + cw / 2, label_y, {245, 245, 245}, lgfx::textdatum_t::middle_center);
+            const lgfx::IFont* f = big ? static_cast<const lgfx::IFont*>(&fonts::FreeSansBold9pt7b) : &fonts::Font2;
+            cv.setFont(f);
+            put(cv, f, ellipsize(cv, it.label(), cw - 8).c_str(), x + cw / 2, label_y, {245, 245, 245},
+                lgfx::textdatum_t::middle_center);
+            if (it.app == nullptr) continue;
+            const AppView& a = *it.app;
             const char* line = !a.status.empty() ? a.status.c_str() : a.subtitle;
             cv.setFont(&fonts::Font2);
-            if (line != nullptr && cv.textWidth(line) <= cw - 6) {
-                put(cv, &fonts::Font2, line, x + cw / 2, label_y + (big ? 22 : 20),
+            if (line != nullptr && line[0] != '\0') {
+                put(cv, &fonts::Font2, ellipsize(cv, line, cw - 8).c_str(), x + cw / 2, label_y + (big ? 22 : 20),
                     !a.status.empty() ? lighten(a.color) : Rgb{140, 145, 158}, lgfx::textdatum_t::middle_center);
             }
         }
@@ -391,6 +403,28 @@ public:
     {
         const int r = ((c >> 11) & 0x1F) * 255 / 31, g = ((c >> 5) & 0x3F) * 255 / 63, b = (c & 0x1F) * 255 / 31;
         return {std::uint8_t((r + 255) / 2), std::uint8_t((g + 255) / 2), std::uint8_t((b + 255) / 2)};
+    }
+
+    // The volume / brightness pop-up while sliding on the player: a panel at
+    // the side with the symbol, a bar and the percent.
+    bool level(Canvas& cv, bool light, int pct) const override
+    {
+        constexpr int kPw = 76, kPh = 176, y = 30;
+        const int x = light ? 10 : kW - 10 - kPw;
+        const Rgb lit = light ? Rgb{240, 200, 90} : Rgb{90, 160, 240};
+        cv.fillRoundRect(x, y, kPw, kPh, 12, cv.color565(20, 22, 28));
+        cv.drawRoundRect(x, y, kPw, kPh, 12, cv.color565(70, 75, 88));
+        glyph(cv, light ? Glyph::Sun : pct == 0 ? Glyph::Mute : Glyph::Speaker, x + kPw / 2, y + 22, 22,
+              {235, 235, 240}, {20, 22, 28});
+        constexpr int kBw = 22, kBy = y + 42, kBh = kPh - 42 - 34;
+        const int bx = x + (kPw - kBw) / 2;
+        cv.fillRoundRect(bx, kBy, kBw, kBh, 8, cv.color565(40, 44, 54));
+        const int f = kBh * std::clamp(pct, 0, 100) / 100;
+        if (f > 0) cv.fillRoundRect(bx, kBy + kBh - f, kBw, std::max(f, 10), 8, c565(cv, lit));
+        char b[8];
+        std::snprintf(b, sizeof(b), "%d%%", pct);
+        put(cv, &fonts::FreeSansBold9pt7b, b, x + kPw / 2, y + kPh - 16, {245, 245, 245}, lgfx::textdatum_t::middle_center);
+        return true;
     }
 
     // ---- HUD over the face ----

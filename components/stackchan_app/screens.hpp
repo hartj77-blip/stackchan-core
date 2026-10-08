@@ -138,9 +138,9 @@ bool yield_to_assistant();
 bool yield_to_listening();
 
 // ---- shared look -----------------------------------------------------------
-// Every app screen uses the same header: [back] title [action] [close].
-// Lay content out from kContentY, never from a literal: the bar height is
-// meant to be tuned in one place.
+// Every app screen uses the same header: [back] title [action] [close],
+// drawn by the theme. kBarH / kContentY are the Default theme's; lay content
+// out from content_y() (the current theme's) where it can move.
 constexpr int kW = 320;
 constexpr int kH = 240;
 constexpr int kBarH = 40;
@@ -155,8 +155,7 @@ struct Header {
     bool back = false;              // sub-pages: "<" on the left
     bool close = true;
     const char* action = nullptr;   // one labelled button left of close
-    std::uint16_t action_bg = 0;    // 0 = the default blue (Default theme)
-    ui::Level action_level = ui::Level::Unknown; // themes colour the action by this
+    ui::Level action_level = ui::Level::Unknown; // the themes colour the action by this (Crit: destructive)
     const char* icon = nullptr;     // the app's icon (Luna's title bar), as AppView::icon
 };
 // A colour / font for screens that predate themes: the skin's token, or the
@@ -175,7 +174,8 @@ inline const lgfx::IFont* tf(ui::Font f, const lgfx::IFont* dflt)
 inline int content_y() { return ui::skin().content_y(); }
 void draw_header(avatar::RichCanvas& cv, const Header& h);
 void draw_header(avatar::RichCanvas& cv, const char* title, bool with_close = true);
-// Touch areas reach a little past the drawn buttons: fingers land low.
+// Where the last header drew Back / Close / the action (at least 44 px for a
+// finger; false when it wasn't drawn).
 bool hit_close(int x, int y);
 bool hit_back(int x, int y);
 bool hit_header_action(int x, int y);

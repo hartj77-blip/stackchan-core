@@ -36,17 +36,13 @@ std::vector<PlaceDef> g_places;
 std::mutex g_hits_mu;
 ui::LauncherHits g_hits; // g_hits_mu
 
-// The skin decides the layout (a card grid, a Dock, a start menu, a list);
-// pages follow its per-page count, which it reports through the hits.
-int per_page()
-{
-    std::lock_guard lock{g_hits_mu};
-    return g_hits.per_page > 0 ? g_hits.per_page : 9;
-}
-
+// The skin decides the layout (a card grid, a Dock, a start menu, a list)
+// and how many pages that makes; it reports them through the hits.
 int num_pages()
 {
-    const int pp = std::max(1, per_page());
+    std::lock_guard lock{g_hits_mu};
+    if (g_hits.pages > 0) return g_hits.pages;
+    const int pp = g_hits.per_page > 0 ? g_hits.per_page : 9;
     return g_apps.empty() ? 1 : (static_cast<int>(g_apps.size()) + pp - 1) / pp;
 }
 

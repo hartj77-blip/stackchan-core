@@ -56,6 +56,35 @@ std::string ellipsize(Canvas& cv, std::string s, int w)
     return s + "...";
 }
 
+std::vector<LauncherItem> launcher_items(const std::vector<AppView>& apps, const std::vector<PlaceView>& places)
+{
+    std::vector<LauncherItem> out;
+    for (const AppView& a : apps) out.push_back({&a, nullptr});
+    for (std::size_t i = 0; i < places.size() && i < 4; ++i) out.push_back({nullptr, &places[i]});
+    return out;
+}
+
+void launcher_page(LauncherHits& hits, const std::vector<LauncherItem>& items, std::size_t from, int per_page)
+{
+    std::size_t apps = 0;
+    while (apps < items.size() && items[apps].app != nullptr) ++apps;
+    hits.first = int(std::min(from, apps));
+    hits.count = 0;
+    hits.place_count = 0;
+    hits.per_page = per_page;
+    hits.pages = items.empty() ? 1 : int((items.size() + std::size_t(per_page) - 1) / std::size_t(per_page));
+}
+
+void launcher_hit(LauncherHits& hits, const LauncherItem& it, Rect r)
+{
+    if (it.app != nullptr) {
+        if (hits.count < 16) hits.apps[hits.count++] = r;
+    } else if (hits.place_count < 4) {
+        hits.places[hits.place_count] = r;
+        hits.place_ids[hits.place_count++] = it.place->id;
+    }
+}
+
 std::vector<std::string> wrap_lines(Canvas& cv, const std::string& text, int w, int max_lines)
 {
     std::vector<std::string> out;
@@ -266,8 +295,10 @@ void Skin::list_row(Canvas& cv, Rect r, const ListRowSpec& row) const
             put(cv, &fonts::Font2, lines[i].c_str(), tx, r.y + 6 + int(i) * 19, fg, lgfx::textdatum_t::top_left);
         }
     } else {
-        put(cv, &fonts::Font2, row.title.c_str(), tx, r.y + 6, fg, lgfx::textdatum_t::top_left);
-        put(cv, &fonts::Font2, row.sub.c_str(), tx, r.y + 25, {140, 145, 160}, lgfx::textdatum_t::top_left);
+        // Cut with ".." like the other themes, never mid-letter at the chevron.
+        put(cv, &fonts::Font2, ellipsize(cv, row.title, right - tx - 2).c_str(), tx, r.y + 6, fg, lgfx::textdatum_t::top_left);
+        put(cv, &fonts::Font2, ellipsize(cv, row.sub, right - tx - 2).c_str(), tx, r.y + 25, {140, 145, 160},
+            lgfx::textdatum_t::top_left);
     }
     cv.clearClipRect();
     if (row.progress >= 0) {
@@ -380,7 +411,7 @@ void Skin::player(Canvas& cv, const PlayerView& v, PlayerHits& hits) const
     }
     cv.fillRoundRect(kMoreX, 3, kMoreW, kHdrH - 6, 8, btn_bg);
     shape(cv, Glyph::More, kMoreX + kMoreW / 2, kHdrH / 2, 26, fg, {0, 0, 0});
-    cv.fillRect(kW - kCloseW, 0, kCloseW, kHdrH, c(cv, 120, 60, 60));
+    cv.fillRect(kW - kCloseW, 0, kCloseW, kHdrH, btn_bg);
     shape(cv, Glyph::Close, kW - kCloseW / 2, kHdrH / 2, 26, fg, {0, 0, 0});
     cv.setFont(&fonts::FreeSans9pt7b);
     put(cv, &fonts::FreeSans9pt7b, ellipsize(cv, v.video ? v.title : v.header, kMoreX - 8 - title_x).c_str(), title_x,
@@ -399,12 +430,14 @@ void Skin::player(Canvas& cv, const PlayerView& v, PlayerHits& hits) const
     put(cv, &fonts::FreeSans9pt7b, v.dur_ms ? fmt_time(v.dur_ms).c_str() : "--:--", kBarX + kBarW + 2, kBarY + 19,
         {170, 175, 185}, lgfx::textdatum_t::middle_right);
     if (v.scrubbing) {
+        // Under the bar, over the time labels (it says the same, bigger), so
+        // the title and artist stay readable.
         const std::string t = fmt_time(v.pos_ms);
-        cv.setFont(&fonts::FreeSansBold12pt7b);
-        const int bw = cv.textWidth(t.c_str()) + 20, bh = 32;
-        const int bx = std::clamp(knob - bw / 2, 4, kW - 4 - bw), by = kBarY - 16 - bh;
+        cv.setFont(&fonts::FreeSansBold9pt7b);
+        const int bw = cv.textWidth(t.c_str()) + 20, bh = 24;
+        const int bx = std::clamp(knob - bw / 2, 4, kW - 4 - bw), by = kBarY + 7;
         cv.fillRoundRect(bx, by, bw, bh, 8, c(cv, 50, 120, 200));
-        put(cv, &fonts::FreeSansBold12pt7b, t.c_str(), bx + bw / 2, by + bh / 2 + 1, fg, lgfx::textdatum_t::middle_center);
+        put(cv, &fonts::FreeSansBold9pt7b, t.c_str(), bx + bw / 2, by + bh / 2 + 1, fg, lgfx::textdatum_t::middle_center);
     }
     for (int i = 0; i < 3; ++i) {
         const bool primary = v.controls[i] == Glyph::Play || v.controls[i] == Glyph::Pause;
@@ -528,14 +561,16 @@ void Skin::clock(Canvas& cv, const ClockView& v, ClockHits& hits) const
     if (bar) {
         constexpr int kBarY = 190, kBarH = 46, kBarX = 6, kCloseW = 56, kCloseX = kW - 6 - kCloseW;
         constexpr int kGearW = 56, kGearX = kCloseX - 6 - kGearW, kAlarmW = kGearX - 6 - kBarX;
+        // Alarms is what people come here for: the filled one. Close is plain.
         const std::uint16_t btn = v.night ? c(cv, 40, 12, 8) : c(cv, 40, 44, 54);
-        cv.fillRoundRect(kBarX, kBarY, kAlarmW, kBarH, 10, btn);
+        const std::uint16_t main = v.night ? c(cv, 70, 20, 12) : c(cv, 50, 110, 190);
+        cv.fillRoundRect(kBarX, kBarY, kAlarmW, kBarH, 10, main);
         put(cv, &fonts::FreeSansBold9pt7b, "Alarms", kBarX + 14, kBarY + kBarH / 2, fg);
-        put(cv, &fonts::Font2, v.alarm.empty() ? "none on" : v.alarm.c_str(), kBarX + kAlarmW - 12, kBarY + kBarH / 2, accent,
-            lgfx::textdatum_t::middle_right);
+        put(cv, &fonts::Font2, v.alarm.empty() ? "none on" : v.alarm.c_str(), kBarX + kAlarmW - 12, kBarY + kBarH / 2,
+            v.night ? accent : Rgb{225, 235, 250}, lgfx::textdatum_t::middle_right);
         cv.fillRoundRect(kGearX, kBarY, kGearW, kBarH, 10, btn);
         shape(cv, Glyph::Gear, kGearX + kGearW / 2, kBarY + kBarH / 2, 26, fg, v.night ? Rgb{40, 12, 8} : Rgb{40, 44, 54});
-        cv.fillRoundRect(kCloseX, kBarY, kCloseW, kBarH, 10, v.night ? c(cv, 60, 14, 10) : c(cv, 120, 60, 60));
+        cv.fillRoundRect(kCloseX, kBarY, kCloseW, kBarH, 10, btn);
         shape(cv, Glyph::Close, kCloseX + kCloseW / 2, kBarY + kBarH / 2, 26, fg, {0, 0, 0});
         hits.alarms = {0, kBarY - 6, kGearX - 4, kH - kBarY + 6};
         hits.gear = {kGearX - 4, kBarY - 6, kGearW + 8, kH - kBarY + 6};

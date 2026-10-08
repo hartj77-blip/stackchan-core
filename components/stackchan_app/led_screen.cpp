@@ -172,7 +172,7 @@ public:
         cv.setTextDatum(lgfx::textdatum_t::middle_left);
         cv.setTextColor(lively ? screens::tc(cv, ui::Ink::Text, cv.color565(230, 230, 235)) : screens::tc(cv, ui::Ink::Dim, cv.color565(110, 115, 125)));
         cv.drawString("Liveliness", 8, kReactY + kLiveH / 2);
-        static const char* const kLive[] = {"Calm", "Normal", "Expressive"};
+        static const char* const kLive[] = {"Calm", "Normal", "Lively"}; // fits beside its label in every theme
         screens::draw_segmented(cv, kLiveX, kReactY, kW - 6 - kLiveX, kLiveH, kLive, 3, g_liveliness,
                                 lively ? screens::tc(cv, ui::Ink::Accent, cv.color565(60, 120, 200)) : screens::tc(cv, ui::Ink::Surface, cv.color565(60, 64, 76)));
         return true;

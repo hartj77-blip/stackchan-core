@@ -30,6 +30,7 @@ void set_top_changed()
 {
     g_drag = nullptr; // a gesture never carries over to another screen
     g_last_input_ms = now_ms();
+    ui::forget_header(); // its Back / Close aren't the new top's
     g_active.store(!g_stack.empty(), std::memory_order_relaxed);
     if (!g_stack.empty()) {
         g_stack.back()->mark_dirty();
@@ -255,38 +256,7 @@ void draw_chevron(avatar::RichCanvas& cv, int cx, int cy, int r, int dir, std::u
 
 void draw_header(avatar::RichCanvas& cv, const Header& h)
 {
-    if (ui::theme() != ui::ThemeId::Default) {
-        ui::skin().header(cv, ui::HeaderSpec{h.title, h.back, h.close, h.action, h.action_level, h.icon});
-        return;
-    }
-    const auto fg = cv.color565(230, 230, 235);
-    cv.fillRect(0, 0, kW, kBarH, cv.color565(32, 36, 46));
-    int title_x = 12;
-    if (h.back) {
-        cv.fillRect(0, 0, kBackW, kBarH, cv.color565(50, 54, 66));
-        draw_chevron(cv, kBackW / 2, kBarH / 2, 9, -1, fg);
-        title_x = kBackW + 10;
-    }
-    int title_end = kW - 6;
-    if (h.close) {
-        cv.fillRect(kW - kCloseW, 0, kCloseW, kBarH, cv.color565(120, 60, 60));
-        draw_cross(cv, kW - kCloseW / 2, kBarH / 2, 8, fg);
-        title_end = kW - kCloseW - 6;
-    }
-    if (h.action != nullptr) {
-        draw_button(cv, kActionX, 4, kActionW, kBarH - 8, h.action,
-                    h.action_bg != 0 ? h.action_bg : cv.color565(50, 130, 200));
-        title_end = kActionX - 6;
-    }
-    if (h.title != nullptr && h.title[0] != '\0') {
-        cv.setFont(&fonts::Font4);
-        cv.setTextSize(1);
-        cv.setTextDatum(lgfx::textdatum_t::middle_left);
-        cv.setTextColor(fg);
-        cv.setClipRect(title_x, 0, std::max(0, title_end - title_x), kBarH);
-        cv.drawString(h.title, title_x, kBarH / 2 + 1);
-        cv.clearClipRect();
-    }
+    ui::skin().header(cv, ui::HeaderSpec{h.title, h.back, h.close, h.action, h.action_level, h.icon});
 }
 
 void draw_header(avatar::RichCanvas& cv, const char* title, bool with_close)

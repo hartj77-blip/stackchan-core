@@ -689,6 +689,7 @@ private:
         struct Row {
             const char* label;
             std::string value;
+            std::string shorter = {}; // used when value doesn't fit (Format without the bit rate)
         };
         std::vector<Row> rows;
         char buf[64];
@@ -707,13 +708,13 @@ private:
             rows.push_back({"Played", buf});
         }
         if (!m.codec.empty()) {
-            std::string f = m.codec;
-            if (m.kbps > 0) f += "  " + std::to_string(m.kbps) + " kbps";
+            std::string khz;
             if (m.khz > 0) {
                 std::snprintf(buf, sizeof(buf), "  %.1f kHz", static_cast<double>(m.khz));
-                f += buf;
+                khz = buf;
             }
-            rows.push_back({"Format", f});
+            const std::string kbps = m.kbps > 0 ? "  " + std::to_string(m.kbps) + " kbps" : "";
+            rows.push_back({"Format", m.codec + kbps + khz, m.codec + khz});
         }
         if (rows.empty()) rows.push_back({"", "No library details for this one"});
 
@@ -730,7 +731,9 @@ private:
             cv.setTextColor(ui::c565(cv, dim));
             cv.drawString(r.label, in.x + 2, y);
             cv.setTextColor(ui::c565(cv, fg));
-            cv.drawString(ellipsize(cv, r.value, right - in.x - 64).c_str(), in.x + 64, y);
+            const int room = right - in.x - 64;
+            const std::string& v = !r.shorter.empty() && cv.textWidth(r.value.c_str()) > room ? r.shorter : r.value;
+            cv.drawString(ellipsize(cv, v, room).c_str(), in.x + 64, y);
             y += pitch;
         }
         if (heart_.w > 0) {
@@ -754,7 +757,7 @@ private:
     }
 
     // ---- More: everything that isn't used every minute ----------------------
-    //   [ heart  Favourite ][ moon   Sleep off ]   (when the tier / library has them)
+    //   [ heart  Favourite ][ moon   Sleep timer / Off ]   (when the tier / library has them)
     //   [ |<     Previous  ][ >|     Next      ]   (video / spoken: the player has skips)
     //   [ i      Details   ][ []     Stop      ]
     // Tiles fill two columns in this order; missing ones close up.
@@ -781,10 +784,11 @@ private:
     static int tile_y(int row) { return screens::content_y() + 2 + row * (kTileH + kTileGap); }
 
     void draw_tile(avatar::RichCanvas& cv, int col, int row, const char* label, ui::Glyph g, bool selected = false,
-                   bool enabled = true, bool danger = false)
+                   bool enabled = true, bool danger = false, const char* sub = nullptr)
     {
         ui::TileSpec t;
         t.label = label;
+        t.sub = sub;
         t.glyph = g;
         t.selected = selected;
         t.enabled = enabled;
@@ -810,9 +814,10 @@ private:
                           st.meta.favorite ? ui::Glyph::Heart : ui::Glyph::HeartOff, st.meta.favorite);
                 break;
             case Tile::Sleep: { // a tap steps Off -> 15 -> 30 -> 60 -> Off
+                // What it is, then its state: "Sleep off" read like a command.
                 const int m = sleep_minutes();
-                const std::string label = m > 0 ? "Sleep " + std::to_string(m) + "m" : "Sleep off";
-                draw_tile(cv, col, row, label.c_str(), ui::Glyph::Moon, m > 0);
+                const std::string sub = m > 0 ? std::to_string(m) + " min left" : "Off";
+                draw_tile(cv, col, row, "Sleep timer", ui::Glyph::Moon, m > 0, true, false, sub.c_str());
                 break;
             }
             case Tile::Prev: draw_tile(cv, col, row, "Previous", ui::Glyph::Prev); break;

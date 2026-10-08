@@ -24,7 +24,7 @@ namespace stackchan::ui::detail {
 namespace {
 
 constexpr int kW = 320, kH = 240;
-constexpr int kBarH = 30;   // title bar (the start button is 78 x 30)
+constexpr int kBarH = 36;   // title bar
 constexpr int kToolH = 26;  // toolbar / tab strip
 constexpr int kStartW = 78;
 
@@ -84,9 +84,6 @@ public:
     ThemeId id() const override { return ThemeId::Luna; }
     int bar_h() const override { return kBarH; }
     int content_y() const override { return kBarH + 3; }
-    Rect close_hit() const override { return {kW - 48, 0, 48, 44}; }
-    Rect back_hit() const override { return back_; }
-    Rect action_hit() const override { return action_; }
     Rgb face_fg() const override { return hex(0xFFFFFF); }
     Rgb face_bg() const override { return hex(0x004E98); }
     bool draws_battery() const override { return true; }
@@ -161,16 +158,19 @@ public:
     void header(Canvas& cv, const HeaderSpec& h) const override
     {
         vgrad(cv, 0, 0, kW, kBarH, kTitleStops, 7);
-        back_ = action_ = {};
-        window_icon(cv, h.icon, 5, 5);
+        HeaderHits& hh = header_hits();
+        hh = {};
+        constexpr int my = kBarH / 2; // the bar's middle
+        window_icon(cv, h.icon, 5, my - 10);
         int x = 30, right = kW - 6;
         if (h.close) {
-            blit(cv, "luna_cap_close", kW - 26, 4);
-            right = kW - 32;
+            blit(cv, "luna_cap_close", kW - 30, my - 11);
+            hh.close = finger({kW - 30, my - 11, 24, 22});
+            right = kW - 36;
         }
         if (h.back) {
-            back_button(cv, x, 3, hex(0xFFFFFF));
-            back_ = {x - 4, 0, 74, 44};
+            back_button(cv, x, my - 12, hex(0xFFFFFF));
+            hh.back = finger({x, my - 12, 64, 24});
             x += 68;
         }
         const bool range = is_range(h.action);
@@ -178,20 +178,20 @@ public:
             cv.setFont(kLunaB13);
             const int tw = int(cv.textWidth(h.action)) + (h.action_level != Level::Unknown ? 30 : 16);
             const int bx = right - tw;
-            button(cv, bx, 4, tw, 22, nullptr, false);
+            button(cv, bx, my - 12, tw, 24, nullptr, false);
             int tx = bx + 8;
             if (h.action_level != Level::Unknown) {
-                xp_icon(cv, tx + 4, 15, h.action_level);
+                xp_icon(cv, tx + 4, my, h.action_level);
                 tx += 15;
             }
-            put(cv, kLunaB13, h.action, tx, 15, kText);
-            action_ = {bx - 4, 0, tw + 8, 44};
+            put(cv, kLunaB13, h.action, tx, my, kText);
+            hh.action = finger({bx, my - 12, tw, 24});
             right = bx - 4;
         }
         if (h.title != nullptr && h.title[0] != '\0' && right - x > 20) {
             cv.setClipRect(x, 0, right - x, kBarH);
-            put(cv, kLunaTitle, h.title, x + 3, 16, hex(0x0F1089));
-            put(cv, kLunaTitle, h.title, x + 2, 15, hex(0xFFFFFF));
+            put(cv, kLunaTitle, h.title, x + 3, my + 1, hex(0x0F1089));
+            put(cv, kLunaTitle, h.title, x + 2, my, hex(0xFFFFFF));
             cv.clearClipRect();
         }
         if (range) {
@@ -201,7 +201,7 @@ public:
             static const char* const kLabels[] = {"1 hour", "24 hours", "7 days"};
             const int sel = std::strcmp(h.action, "1h") == 0 ? 0 : std::strcmp(h.action, "24h") == 0 ? 1 : 2;
             tabs(cv, 6, y + 3, kLabels, 3, sel);
-            action_ = {0, y - 4, kW, kToolH + 10};
+            hh.action = {0, y - 4, kW, kToolH + 10};
         }
     }
 
@@ -325,7 +325,7 @@ public:
     {
         background(cv);
         header(cv, h);
-        hits.action = action_;
+        hits.action = action_hit();
         if (!v.have) {
             message(cv, v.waiting);
             return;
@@ -547,7 +547,7 @@ public:
     void launcher(Canvas& cv, const std::vector<AppView>& apps, const std::vector<PlaceView>& places, int page,
                   LauncherHits& hits) const override
     {
-        constexpr int kPerPage = 5;
+        constexpr int kPerPage = 4;
         if (!blit(cv, "luna_desktop", 0, 0)) cv.fillScreen(c565(cv, hex(0x3A6EA5)));
         taskbar(cv, nullptr, true, nullptr);
         constexpr int mx = 0, my = 0, mw = 240;
@@ -567,7 +567,9 @@ public:
         // Left column: the apps.
         const int lx = mx + 2, ly = my + 41, lw = 138, body_h = mh - 41 - 28;
         cv.fillRect(lx, ly, lw, body_h, c565(cv, hex(0xFFFFFF)));
+        const int pages = apps.empty() ? 1 : (int(apps.size()) + kPerPage - 1) / kPerPage;
         hits.per_page = kPerPage;
+        hits.pages = pages;
         hits.first = page * kPerPage;
         hits.count = 0;
         const int n = std::min(kPerPage, int(apps.size()) - page * kPerPage);
@@ -603,22 +605,16 @@ public:
             hits.place_ids[i] = p.id;
             ++hits.place_count;
         }
-        // The pressed start button closes the menu again.
-        hits.places[hits.place_count] = {0, kH - 34, kStartW + 6, 34};
-        hits.place_ids[hits.place_count++] = "face";
-        // Footer: Log Off goes back to the face.
+        // The pressed start button closes the menu again (back to the face).
+        hits.close = {0, kH - 38, kStartW + 6, 38};
+        // Footer: which page, and that a swipe turns it.
         const int fy = my + mh - 28;
         static const Stop kFoot[] = {{0, hex(0x3C86F5)}, {1, hex(0x0F4BC7)}};
         vgrad(cv, mx + 2, fy, mw - 4, 28, kFoot, 2);
-        cv.fillSmoothRoundRect(mx + 128, fy + 5, 18, 18, 3, c565(cv, hex(0xE8A33A)));
-        cv.fillRect(mx + 135, fy + 8, 4, 12, c565(cv, hex(0xFFFFFF)));
-        put(cv, kLunaB13, "Log Off", mx + 152, fy + 14, hex(0xFFFFFF));
-        hits.close = {mx + 118, fy - 4, mw - 118, 36};
-        const int pages = apps.empty() ? 1 : (int(apps.size()) + kPerPage - 1) / kPerPage;
         if (pages > 1) {
-            char p[24];
-            std::snprintf(p, sizeof(p), "%d / %d", page + 1, pages);
-            put(cv, kLuna13, p, mx + 10, fy + 16, hex(0xFFFFFF));
+            char p[64];
+            std::snprintf(p, sizeof(p), "Page %d of %d - swipe for more", page + 1, pages);
+            put(cv, kLuna13, p, mx + mw / 2, fy + 14, hex(0xFFFFFF), lgfx::textdatum_t::middle_center);
         }
     }
 
@@ -665,8 +661,6 @@ public:
         cv.end_group();
     }
 
-private:
-    mutable Rect back_, action_;
 };
 
 } // namespace

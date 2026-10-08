@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "ui_theme/theme.hpp"
 
 // The four skins (one file each) and what they share.
@@ -12,6 +14,20 @@ const Skin& default_skin();
 const Skin& aqua_skin(bool graphite);
 const Skin& luna_skin();
 const Skin& terminal_skin();
+
+// One list of apps, then places (up to 4), for a skin that shows them
+// together (Default's grid, Terminal's list).
+struct LauncherItem {
+    const AppView* app = nullptr;     // either this
+    const PlaceView* place = nullptr; // or this
+    const char* label() const { return app != nullptr ? app->label : place->label; }
+    const char* icon() const { return app != nullptr ? app->icon : place->icon; }
+};
+std::vector<LauncherItem> launcher_items(const std::vector<AppView>& apps, const std::vector<PlaceView>& places);
+// Starts a page of `items` (first index `from`): hits.first / count / pages.
+void launcher_page(LauncherHits& hits, const std::vector<LauncherItem>& items, std::size_t from, int per_page);
+// Where item `it` went on the page.
+void launcher_hit(LauncherHits& hits, const LauncherItem& it, Rect r);
 
 // Generated LVGL fonts (fonts/*.c), used through lgfx::LVGLfont.
 extern const lgfx::IFont* const kAqua15;
@@ -28,6 +44,15 @@ extern const lgfx::IFont* const kTerm16;
 extern const lgfx::IFont* const kTerm32;
 extern const lgfx::IFont* const kAquaClock; // digits, ":", AM / PM
 extern const lgfx::IFont* const kLunaClock;
+
+// What the last header() drew, as finger targets (Skin::close_hit() etc.
+// return these): a button that isn't drawn can't be hit.
+struct HeaderHits {
+    Rect back, close, action;
+};
+HeaderHits& header_hits();
+// A drawn button's touch area: at least 44 x 44 around it, on the screen.
+Rect finger(Rect drawn);
 
 inline Rgb hex(std::uint32_t v)
 {
