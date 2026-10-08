@@ -171,7 +171,7 @@ def tour(out, theme, apps):
     first = t.save("launcher_p1")
     for p in range(2, 8):
         swipe(200, 120, -120)
-        if list(shot().getdata())[::97] == list(first.getdata())[::97]:
+        if shot().tobytes() == first.tobytes():
             break
         t.save(f"launcher_p{p}")
     face()

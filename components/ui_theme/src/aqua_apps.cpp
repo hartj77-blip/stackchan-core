@@ -506,10 +506,13 @@ void clock(const Skin& s, Canvas& cv, const ClockView& v, ClockHits& hits, bool 
     toolbar(s, cv, Rect{0, kY, kW, kH - kY}, g);
     gel(cv, 8, kY + 11, 202, nullptr, true, g);
     const bool white = !g;
+    // White on the blue gel, with the gel's dark shadow under it (bold so it reads).
+    if (white) put(cv, kAquaB13, "Alarms", 22, kY + 24, hex(0x16407F));
     put(cv, kAquaB13, "Alarms", 22, kY + 23, white ? hex(0xFFFFFF) : kText);
-    cv.setFont(kAqua13);
-    put(cv, kAqua13, ellipsize(cv, v.alarm.empty() ? "none on" : v.alarm, 120).c_str(), 198, kY + 23,
-        white ? hex(0xFFFFFF) : hex(0x2E3540), lgfx::textdatum_t::middle_right);
+    cv.setFont(kAquaB13);
+    const std::string when = ellipsize(cv, v.alarm.empty() ? "none on" : v.alarm, 120);
+    if (white) put(cv, kAquaB13, when.c_str(), 198, kY + 24, hex(0x16407F), lgfx::textdatum_t::middle_right);
+    put(cv, kAquaB13, when.c_str(), 198, kY + 23, white ? hex(0xFFFFFF) : hex(0x2E3540), lgfx::textdatum_t::middle_right);
     gel(cv, 218, kY + 11, 44, nullptr, false, g);
     s.glyph(cv, Glyph::Gear, 240, kY + 23, 16, hex(0x2E2E2E), hex(0xEDEDED));
     close_gel(s, cv, 268, kY + 11, g);

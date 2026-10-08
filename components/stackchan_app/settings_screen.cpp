@@ -579,10 +579,17 @@ void PageScreen::draw_row(avatar::RichCanvas& cv, const Row& r, int y, std::size
     }
     const int ctrl_w = kW - 12 - ctrl_x;
 
-    // Label (and second line) on the left, cut with ".." short of the control.
-    const int label_w = (r.kind == Row::Kind::Choice || r.kind == Row::Kind::Slider ? ctrl_x
-                         : r.kind == Row::Kind::Toggle                          ? kW - 90
-                                                                                : kW - 44) - 22;
+    // Label (and second line) on the left, cut with ".." short of the control
+    // (a Pick row's value sits at the right, before its chevron).
+    int label_w = (r.kind == Row::Kind::Choice || r.kind == Row::Kind::Slider ? ctrl_x
+                   : r.kind == Row::Kind::Toggle                          ? kW - 90
+                                                                          : kW - 44) - 22;
+    if (r.kind == Row::Kind::Pick) {
+        const int v = r.get();
+        if (v >= 0 && v < static_cast<int>(r.options.size())) {
+            label_w = kW - 40 - ui::text_w(cv, r.options[static_cast<std::size_t>(v)]) - 12 - 16;
+        }
+    }
     const std::string sub = r.sub ? r.sub() : std::string{};
     const bool two_lines = !sub.empty();
     if (r.kind != Row::Kind::Buttons) {
