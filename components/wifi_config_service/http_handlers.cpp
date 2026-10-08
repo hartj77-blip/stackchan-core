@@ -409,8 +409,14 @@ esp_err_t handle_servo_range_mode_post(httpd_req_t* req)
     return send_empty(req);
 }
 
+// POST /api/apply: write the staged settings to NVS, then restart in 200 ms;
+// a body of "norestart" saves without the restart (each restart opens a new
+// Gemini session).
 esp_err_t handle_apply_post(httpd_req_t* req)
 {
+    std::string body;
+    if (read_body_str(req, body, 16) != ESP_OK) return ESP_OK;
+    const bool restart = body != "norestart";
     xSemaphoreTake(g_mutex, portMAX_DELAY);
     // Fresh from NVS, not the boot snapshot: on-device switches (AI
     // assistant, speak replies) may have changed since boot.
@@ -433,6 +439,10 @@ esp_err_t handle_apply_post(httpd_req_t* req)
     if (!result) {
         ESP_LOGE(kTag, "NVS save failed on Apply");
         return send_error(req, "500 Internal Server Error", "save failed");
+    }
+    if (!restart) {
+        ESP_LOGI(kTag, "config saved via HTTP (no restart)");
+        return send_empty(req);
     }
     ESP_LOGI(kTag, "config saved via HTTP, scheduling restart in 200 ms");
 

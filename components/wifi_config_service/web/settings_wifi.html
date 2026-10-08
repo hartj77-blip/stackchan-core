@@ -3,280 +3,123 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stack-chan Settings (Wi-Fi)</title>
+<title>Stack-chan settings</title>
 <style>
+  /* One palette (light, and dark when the phone is), two text sizes: 1rem
+     and --small for hints, flags and the log. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f4f6; --card: #ffffff; --field: #ffffff; --panel: #f7f7f8;
+    --text: #1f2328; --muted: #5f6672; --border: #d0d4da;
+    --accent: #1f6feb; --accent-soft: #e3edfd; --on-accent: #ffffff;
+    --ok: #2e7d32; --ok-soft: #dcefdc; --warn: #b45309; --danger: #c62828;
+    --log-bg: #1e1e1e; --log-text: #d4d4d4;
+    --small: 0.85rem;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111316; --card: #1a1d21; --field: #22262b; --panel: #1f2327;
+      --text: #e6e8eb; --muted: #9aa1ab; --border: #353a41;
+      --accent: #4c8dff; --accent-soft: #1d2b44; --on-accent: #ffffff;
+      --ok: #6cc070; --ok-soft: #1f3321; --warn: #e3a04f; --danger: #ef6b6b;
+      --log-bg: #0c0d0f; --log-text: #c9ccd1;
+    }
+  }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #f5f5f5;
-    color: #222;
+    font: 1rem/1.45 system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
     min-height: 100vh;
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 2rem 1rem;
+    padding: 1.5rem 1rem;
   }
   .card {
-    background: white;
+    background: var(--card);
+    border: 1px solid var(--border);
     border-radius: 12px;
-    box-shadow: 0 2px 12px rgba(0,0,0,0.12);
-    padding: 2rem;
+    padding: 1.5rem;
     width: 100%;
     max-width: 480px;
   }
-  h1 { font-size: 1.4rem; margin-bottom: 0.3rem; }
-  .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 1.5rem; }
+  h1 { font-size: 1rem; font-weight: 700; }
+  h3 { font-size: 1rem; font-weight: 700; margin-top: 1.5rem; }
+  .subtitle { color: var(--muted); font-size: var(--small); margin-bottom: 1rem; }
   .status-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.6rem 1rem;
-    border-radius: 8px;
-    background: #f0f0f0;
-    margin-bottom: 1.5rem;
-    font-size: 0.9rem;
+    display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+    padding: 0.6rem 0.9rem; border-radius: 8px; background: var(--panel);
+    margin-bottom: 1rem; font-size: var(--small);
   }
-  .dot {
-    width: 10px; height: 10px;
-    border-radius: 50%;
-    background: #bbb;
-    flex-shrink: 0;
-    transition: background 0.3s;
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+  .dot.http-connected { background: var(--ok); }
+  .dot.wifi-connected { background: var(--accent); }
+  .dot.http-error     { background: var(--danger); }
+  .flags { margin-left: auto; display: flex; gap: 0.3rem; }
+  .flag { font-size: var(--small); padding: 0 6px; border-radius: 4px; background: var(--border); color: var(--muted); }
+  .flag.set { background: var(--ok-soft); color: var(--ok); }
+  label { display: block; font-weight: 600; margin: 1rem 0 0.3rem; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 0.55rem 0.75rem; min-height: 44px;
+    border: 1px solid var(--border); border-radius: 6px;
+    font: inherit; color: var(--text); background: var(--field); outline: none;
   }
-  .dot.http-connected { background: #4caf50; }
-  .dot.wifi-connected { background: #2196f3; }
-  .dot.http-error     { background: #e53935; }
-  .flags {
-    margin-left: auto;
-    display: flex;
-    gap: 0.3rem;
-  }
-  .flag {
-    font-size: 0.7rem;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: #e0e0e0;
-    color: #555;
-  }
-  .flag.set { background: #c8e6c9; color: #2e7d32; }
-  label {
-    display: block;
-    font-size: 0.85rem;
-    font-weight: 600;
-    margin-bottom: 0.3rem;
-    margin-top: 1rem;
-  }
-  input[type=text], input[type=password] {
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    font-size: 0.95rem;
-    outline: none;
-    transition: border-color 0.2s;
-    background: white;
-  }
-  input:focus { border-color: #2196f3; }
-  .hint { font-size: 0.78rem; color: #888; margin-top: 0.2rem; }
-  .toggle-label {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.9rem;
-    font-weight: 500;
-    margin-top: 1rem;
-    cursor: pointer;
-    user-select: none;
-  }
-  .toggle-label input[type=checkbox] {
-    width: 1.1rem;
-    height: 1.1rem;
-    accent-color: #1976d2;
-    cursor: pointer;
-  }
-  .jtts-section {
-    margin-top: 1.25rem;
-    padding: 0.6rem 0.9rem;
-    background: #fafafa;
-    border: 1px solid #eee;
-    border-radius: 8px;
-  }
-  .jtts-section summary {
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: #444;
-    user-select: none;
-  }
-  .jtts-section[open] summary { margin-bottom: 0.5rem; }
-  .jtts-section select,
-  .jtts-section input[type=number],
-  .jtts-section textarea {
-    width: 100%;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    font-size: 0.9rem;
-    outline: none;
-    background: white;
-    transition: border-color 0.2s;
-  }
-  .jtts-section textarea {
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    resize: vertical;
-    line-height: 1.5;
-  }
-  .grid2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem 1rem;
-    margin-top: 0.25rem;
-  }
+  textarea { min-height: 0; white-space: pre-wrap; resize: vertical; font-size: var(--small); }
+  textarea.mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .hint { font-size: var(--small); color: var(--muted); margin-top: 0.25rem; }
+  .toggle-label { display: flex; align-items: center; gap: 0.6rem; font-weight: 500; margin-top: 1rem; cursor: pointer; min-height: 44px; }
+  .toggle-label input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
+  details.section { margin-top: 1rem; padding: 0.6rem 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+  details.section summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+  details.section[open] summary { margin-bottom: 0.5rem; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; margin-top: 0.25rem; }
   .grid2 > div label { margin-top: 0.5rem; }
-  .ota-row {
-    display: flex;
-    gap: 0.6rem;
-    align-items: center;
-    margin: 0.4rem 0 0.6rem;
-  }
-  .ota-row input[type=file] { flex: 1; font-size: 0.85rem; }
-  #btn-ota {
-    background: #d84315; color: white;
-    padding: 0.45rem 0.9rem;
-    font-size: 0.9rem;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: 600;
-  }
-  #btn-ota:disabled { opacity: 0.4; cursor: not-allowed; }
-  .ota-bar {
-    width: 100%;
-    height: 8px;
-    background: #e0e0e0;
-    border-radius: 4px;
-    overflow: hidden;
-    margin-top: 0.25rem;
-  }
-  .ota-bar-fill {
-    height: 100%;
-    width: 0;
-    background: linear-gradient(90deg, #ff9800, #d84315);
-    transition: width 0.1s linear;
-  }
-  .ota-stats {
-    font-size: 0.78rem;
-    color: #666;
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    margin-top: 0.3rem;
-  }
-  .led-mode-btns {
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    margin-top: 0.5rem;
-  }
-  .led-mode-btns button {
-    flex: 1 1 auto;
-    padding: 0.45rem 0.5rem;
-    font-size: 0.85rem;
-    border: 2px solid #ccc;
-    border-radius: 6px;
-    background: #f0f0f0;
-    color: #333;
-    cursor: pointer;
-    font-weight: 500;
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .led-mode-btns button.active {
-    border-color: #1976d2;
-    background: #e3f2fd;
-    color: #0d47a1;
-    font-weight: 700;
-  }
-  .jtts-section select,
-  .jtts-section input[type=range] {
-    width: 100%;
-  }
-  select {
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    font-size: 0.95rem;
-    outline: none;
-    background: white;
-  }
+  .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
+  .range-area { margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px dashed var(--border); }
+  .ota-row { display: flex; gap: 0.6rem; align-items: center; margin: 0.4rem 0 0.6rem; }
+  .ota-row input[type=file] { flex: 1; font-size: var(--small); }
+  .ota-bar { width: 100%; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; margin-top: 0.25rem; }
+  .ota-bar-fill { height: 100%; width: 0; background: var(--warn); transition: width 0.1s linear; }
+  .ota-stats { font-size: var(--small); color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace; margin-top: 0.3rem; }
+  .led-mode-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-top: 0.5rem; }
+  .led-mode-btns button { min-width: 0; padding: 0.5rem 0.25rem; background: var(--field); color: var(--text); border: 2px solid var(--border); font-weight: 500; }
+  .led-mode-btns button.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+  input[type=color] { width: 100%; height: 44px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; background: var(--field); }
+  input[type=range] { width: 100%; accent-color: var(--accent); min-height: 32px; }
   .actions { margin-top: 1.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
   button {
-    padding: 0.55rem 1.2rem;
-    border: none;
-    border-radius: 6px;
-    font-size: 0.95rem;
-    cursor: pointer;
-    font-weight: 600;
-    transition: opacity 0.2s, background 0.2s;
+    min-height: 44px; padding: 0.5rem 1rem; border: 1px solid var(--border); border-radius: 6px;
+    font: inherit; font-weight: 600; cursor: pointer; background: var(--field); color: var(--text);
   }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
-  #btn-refresh { background: #1976d2; color: white; }
-  #btn-apply   { background: #388e3c; color: white; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  #btn-ota { background: var(--warn); border-color: var(--warn); color: #fff; }
   .log {
-    margin-top: 1.5rem;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
-    font-family: monospace;
-    font-size: 0.8rem;
-    max-height: 180px;
-    overflow-y: auto;
+    margin-top: 1.5rem; background: var(--log-bg); color: var(--log-text); border-radius: 8px;
+    padding: 0.75rem 1rem; font: var(--small)/1.5 ui-monospace, monospace; max-height: 180px; overflow-y: auto;
   }
-  .log .entry { line-height: 1.5; }
   .log .ts { color: #888; margin-right: 0.4rem; }
   .log .ok  { color: #89d185; }
   .log .err { color: #f48771; }
   .log .info{ color: #9cdcfe; }
-  .compat-note {
-    margin-top: 1.25rem;
-    font-size: 0.78rem;
-    color: #999;
-    border-top: 1px solid #eee;
-    padding-top: 0.75rem;
-  }
-  .device-info {
-    margin-bottom: 1.5rem;
-    padding: 0.6rem 0.9rem;
-    background: #fafafa;
-    border: 1px solid #eee;
-    border-radius: 8px;
-    font-size: 0.8rem;
-    color: #555;
-  }
-  .device-info .row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    line-height: 1.6;
-  }
-  .device-info .key { color: #888; flex-shrink: 0; }
-  .device-info .val {
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    color: #222;
-    text-align: right;
-    word-break: break-all;
-  }
+  .compat-note { margin-top: 1.25rem; font-size: var(--small); color: var(--muted); border-top: 1px solid var(--border); padding-top: 0.75rem; }
+  .device-info { margin-bottom: 1rem; padding: 0.6rem 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-size: var(--small); }
+  .device-info .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0; }
+  .device-info .key { color: var(--muted); flex-shrink: 0; }
+  .device-info .val { font-family: ui-monospace, SFMono-Regular, monospace; text-align: right; word-break: break-all; }
 </style>
 </head>
 <body>
 <div class="card">
-  <h1>🤖 Stack-chan Settings (Wi-Fi)</h1>
-  <p class="subtitle">Configure Wi-Fi and API keys over HTTP</p>
+  <h1>Stack-chan settings</h1>
+  <p class="subtitle">Wi-Fi, the Gemini key, voice and persona, lights, head range and firmware</p>
 
   <div class="status-bar">
     <span class="dot" id="http-dot"></span>
     <span id="http-label">Loading...</span>
-    <span class="dot" id="wifi-dot" style="margin-left:0.75rem"></span>
+    <span class="dot" id="wifi-dot"></span>
     <span id="wifi-label">Wi-Fi: —</span>
     <span class="flags">
       <span class="flag" id="flag-ssid" title="SSID set">S</span>
@@ -315,53 +158,51 @@
     <option value="Orus">Orus (smooth, confident)</option>
     <option value="Zephyr">Zephyr (airy, gentle)</option>
   </select>
-  <p class="hint">Voice used by Gemini during AI conversations. Takes effect after reboot.</p>
+  <p class="hint">Voice used by Gemini during AI conversations. Applies after a restart.</p>
 
   <label for="system-prompt">AI Persona / System Prompt</label>
   <textarea id="system-prompt" rows="6" maxlength="2048"
-            style="width:100%;box-sizing:border-box;font-size:0.8rem;padding:0.4rem;border:1px solid #ccc;border-radius:4px;white-space:pre-wrap"
             placeholder="Example: You are Stack-chan, a small friendly desktop robot. You speak in short, cheerful sentences and love to tell jokes. You always refer to yourself in third person as Stack-chan."></textarea>
-  <p class="hint">Full personality instructions for Gemini. Replaces the built-in default completely — write complete sentences, not just adjectives. Takes effect after reboot.</p>
+  <p class="hint">Full personality instructions for Gemini. Replaces the built-in default completely — write complete sentences, not just adjectives. Applies after a restart.</p>
 
   <label for="conv-headers">Extra HTTP Headers (Conversation API)</label>
-  <textarea id="conv-headers" rows="3" maxlength="1024"
-            style="width:100%;box-sizing:border-box;font-size:0.8rem;padding:0.4rem;border:1px solid #ccc;border-radius:4px;white-space:pre-wrap;font-family:monospace"
+  <textarea id="conv-headers" class="mono" rows="3" maxlength="1024"
             placeholder="CF-Access-Client-Id: xxxxx.access&#10;CF-Access-Client-Secret: yyyyy"></textarea>
-  <p class="hint">Extra headers for the Gemini WebSocket. One per line as "Header-Name: value". Used for Cloudflare Access tokens etc. Takes effect after reboot.</p>
+  <p class="hint">Extra headers for the Gemini WebSocket. One per line as "Header-Name: value". Used for Cloudflare Access tokens etc. Applies after a restart.</p>
 
-  <label class="toggle-label" for="openai-enabled" style="margin-top:1rem">
+  <label class="toggle-label" for="openai-enabled">
     <input type="checkbox" id="openai-enabled" checked>
     <span>Enable conversation</span>
   </label>
   <p class="hint">When off, keeps the API key but disables the conversation task</p>
 
 
-  <label class="toggle-label" for="bat-gauge-enabled" style="margin-top:1rem">
+  <label class="toggle-label" for="bat-gauge-enabled">
     <input type="checkbox" id="bat-gauge-enabled" checked>
     <span>Show battery gauge</span>
   </label>
-  <p class="hint">Shows battery level in the top-left of the avatar screen (takes effect after reboot)</p>
+  <p class="hint">Shows battery level in the top-left of the avatar screen (applies after a restart)</p>
 
-  <label class="toggle-label" for="servo-enabled" style="margin-top:1rem">
+  <label class="toggle-label" for="servo-enabled">
     <input type="checkbox" id="servo-enabled" checked>
     <span>Enable servo</span>
   </label>
-  <p class="hint">When off, servo power stays off and the servo task is not started (takes effect after reboot). Separate from the runtime torque toggle on the Control tab — this is NVS-persisted.</p>
+  <p class="hint">When off, servo power stays off and the servo task is not started (applies after a restart). Separate from the runtime torque toggle on the Control tab — this is NVS-persisted.</p>
 
-  <h3 style="margin-top:1.5rem">Claude Code Channel (MCP)</h3>
+  <h3>Claude Code Channel (MCP)</h3>
   <p class="hint" id="mcp-token-status">Token: <span id="mcp-token-state">—</span></p>
   <label for="mcp-token">MCP API Token (leave blank to keep / enter a value to update / use Clear to erase)</label>
   <input type="password" id="mcp-token" autocomplete="off" placeholder="(leave blank to keep current)">
-  <div style="display:flex;gap:0.4rem;margin-top:0.3rem">
+  <div class="row">
     <button type="button" id="btn-mcp-token-gen">Generate</button>
     <button type="button" id="btn-mcp-token-show">Show</button>
     <button type="button" id="btn-mcp-token-clear">Clear</button>
   </div>
-  <p class="hint">When set, enables the <code>/mcp/*</code> API (Claude Code Channel). When empty, <code>/mcp/*</code> returns 404 (takes effect after reboot).</p>
+  <p class="hint">When set, enables the <code>/mcp/*</code> API (Claude Code Channel). When empty, <code>/mcp/*</code> returns 404 (applies after a restart).</p>
 
-  <details class="jtts-section" id="jtts-section">
+  <details class="section" id="jtts-section">
     <summary>Idle Babble Voice (jtts)</summary>
-    <p class="hint" style="margin-bottom:0.5rem">This controls the robot voice used for idle phrases Stack-chan says when not in a conversation (babble). It does <strong>not</strong> affect the Gemini AI conversation voice — use the "Gemini AI Voice" dropdown above for that. Takes effect after reboot.</p>
+    <p class="hint">This controls the robot voice used for idle phrases Stack-chan says when not in a conversation (babble). It does <strong>not</strong> affect the Gemini AI conversation voice — use the "Gemini AI Voice" dropdown above for that. Applies after a restart.</p>
 
     <label for="jtts-voice">Voice type</label>
     <select id="jtts-voice">
@@ -400,14 +241,14 @@
       </div>
     </div>
 
-    <label for="jtts-phrases" style="margin-top:0.75rem">Idle phrases (one per line, hiragana/katakana only)</label>
+    <label for="jtts-phrases">Idle phrases (one per line, hiragana/katakana only)</label>
     <textarea id="jtts-phrases" rows="6" placeholder="はろー&#10;ぐっ もーにんぐ&#10;..."></textarea>
   </details>
 
-  <details class="jtts-section" id="servo-section">
+  <details class="section" id="servo-section">
     <summary>Servo center & range (for custom bases e.g. Takao)</summary>
-    <p class="hint" style="margin-bottom:0.5rem">
-      Servo mounting and range vary by base. Set the center (0..1023) and motion range (degrees) then Save & Reboot. Defaults are for the M5 base.
+    <p class="hint">
+      Servo mounting and range vary by base. Set the center (0..1023) and motion range (degrees) then Save &amp; restart. Defaults are for the M5 base.
     </p>
     <div class="grid2">
       <div><label for="sv-yaw-zero">Yaw center (raw)</label>
@@ -425,15 +266,15 @@
       <div><label for="sv-pitch-max">Pitch max (°)</label>
         <input type="number" id="sv-pitch-max" min="-90" max="90" step="1" placeholder="25"></div>
     </div>
-    <div id="sv-range-area" style="margin-top:0.8rem;padding-top:0.6rem;border-top:1px dashed #555">
-      <p class="hint" style="margin-bottom:0.5rem">
-        Turn on range mode to release servo torque and move the head by hand. Tap "Yaw center", "Yaw min", "Yaw max" etc. to capture positions into the fields above. Then Save & Reboot to confirm.
+    <div id="sv-range-area" class="range-area">
+      <p class="hint">
+        Turn on range mode to release servo torque and move the head by hand. Tap "Yaw center", "Yaw min", "Yaw max" etc. to capture positions into the fields above. Then Save to keep them.
       </p>
-      <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <div class="row">
         <button type="button" id="sv-range-mode">Range mode: OFF</button>
         <span class="hint" id="sv-live-pos">Yaw: -- (--°)   Pitch: -- (--°)</span>
       </div>
-      <div style="margin-top:0.4rem;display:flex;flex-wrap:wrap;gap:0.3rem">
+      <div class="row">
         <button type="button" id="sv-cap-yaw-zero" disabled>Capture Yaw center</button>
         <button type="button" id="sv-cap-yaw-min"  disabled>Capture Yaw min</button>
         <button type="button" id="sv-cap-yaw-max"  disabled>Capture Yaw max</button>
@@ -444,30 +285,31 @@
     </div>
   </details>
 
-  <details class="jtts-section" id="led-section">
+  <details class="section" id="led-section">
     <summary>LED Lights</summary>
-    <p class="hint" style="margin-bottom:0.5rem">Controls the back-panel NeoPixel LEDs. Changes apply immediately (no reboot needed). In <strong>Auto</strong> mode the LEDs react to Stack-chan's conversation state and emotion.</p>
+    <p class="hint">The light bars on the base: the same effects as the LEDs app on the robot. Changes show and save at once. <strong>Alive</strong> breathes with Stack-chan's mood.</p>
     <div class="led-mode-btns" id="led-mode-btns">
-      <button type="button" data-mode="4" id="led-btn-auto">Auto</button>
-      <button type="button" data-mode="0" id="led-btn-off">Off</button>
-      <button type="button" data-mode="1" id="led-btn-solid">Solid</button>
-      <button type="button" data-mode="2" id="led-btn-breath">Breath</button>
-      <button type="button" data-mode="3" id="led-btn-rainbow">Rainbow</button>
-      <button type="button" data-mode="5" id="led-btn-chase">Chase</button>
-      <button type="button" data-mode="6" id="led-btn-sparkle">Sparkle</button>
-      <button type="button" data-mode="7" id="led-btn-heartbeat">Heartbeat</button>
+      <button type="button" data-mode="10">Alive</button>
+      <button type="button" data-mode="1">Solid</button>
+      <button type="button" data-mode="2">Breathe</button>
+      <button type="button" data-mode="8">Wave</button>
+      <button type="button" data-mode="5">Chase</button>
+      <button type="button" data-mode="6">Sparkle</button>
+      <button type="button" data-mode="3">Rainbow</button>
+      <button type="button" data-mode="9">Police</button>
+      <button type="button" data-mode="0">Off</button>
     </div>
-    <div id="led-color-area" style="margin-top:0.75rem;display:none">
+    <div id="led-color-area" hidden>
       <label for="led-color">Color</label>
-      <input type="color" id="led-color" value="#404040" style="width:100%;height:2.5rem;border:1px solid #ccc;border-radius:6px;cursor:pointer;padding:0.1rem">
+      <input type="color" id="led-color" value="#2878ff">
     </div>
-    <label for="led-brightness" style="margin-top:0.75rem">Brightness: <span id="led-bright-pct">15%</span></label>
-    <input type="range" id="led-brightness" min="0" max="255" value="38" style="width:100%">
+    <label for="led-brightness">Brightness: <span id="led-bright-pct">—</span></label>
+    <input type="range" id="led-brightness" min="0" max="255" value="90">
   </details>
 
-  <details class="jtts-section" id="ota-section">
+  <details class="section" id="ota-section">
     <summary>Firmware Update (OTA)</summary>
-    <p class="hint" style="margin-bottom:0.5rem">
+    <p class="hint">
       Select a local <code>firmware.bin</code> and click Flash to write it to the alternate partition and reboot. Wi-Fi OTA is much faster than BLE.
     </p>
     <div class="ota-row">
@@ -481,9 +323,11 @@
   </details>
 
   <div class="actions">
-    <button id="btn-refresh" type="button">Refresh</button>
-    <button id="btn-apply" type="button">Save &amp; Reboot</button>
+    <button id="btn-save" class="primary" type="button">Save</button>
+    <button id="btn-apply" type="button">Save &amp; restart</button>
+    <button id="btn-refresh" type="button">Reload</button>
   </div>
+  <p class="hint">Save keeps everything without restarting. Settings marked "after a restart" (Wi-Fi, keys, voice, persona, servo) need Save &amp; restart, and each restart opens a new Gemini session.</p>
 
   <div class="log" id="log"></div>
 
@@ -622,7 +466,7 @@ function servoLimitsJson() {
 // --- Servo range-setting mode (hand-driven calibration) ---
 // Same flow as the BLE settings page: toggle ON → device drops torque, user
 // moves head by hand, /api/status pushes live positions through, capture
-// buttons stash them into the form. Save & Reboot persists the limits the
+// buttons stash them into the form. Save persists the limits the
 // same way it always did.
 let svRangeOn = false;
 let svLiveYaw = -1, svLivePitch = -1;
@@ -804,8 +648,10 @@ async function refresh() {
 
 // --- Apply ---
 
-async function apply() {
+// restart: false = save only (/api/apply with "norestart").
+async function apply(restart) {
   $('btn-apply').disabled = true;
+  $('btn-save').disabled = true;
   try {
     const ssid = $('ssid').value;
     const pass = $('password').value;
@@ -834,9 +680,6 @@ async function apply() {
       delete mcpEl.dataset.cleared;
     }
     if (jtts)      { await postText('/api/jtts-config', jtts);                log('jtts config sent', 'ok'); }
-    // LT timekeeper: send whatever's in the form so Apply persists it
-    // (the POST stages it server-side; /api/apply writes NVS).
-    await sendLtConfig();
     // Servo limits: send the canonical JSON every Apply (cheap; server-side merge ignores no-ops).
     await postText('/api/servo-limits', servoLimitsJson());                   log('Servo config sent', 'ok');
     // System prompt: send only when changed (empty after a change = reset to
@@ -850,13 +693,20 @@ async function apply() {
       await postText('/api/conv-headers', convHeaders);                       log('Extra headers sent', 'ok');
     }
 
-    await postText('/api/apply', '');
-    log('Apply done — device will reboot in ~200ms', 'ok');
-    setDot('http-dot', '');
-    $('http-label').textContent = 'Rebooting';
+    await postText('/api/apply', restart ? '' : 'norestart');
+    if (restart) {
+      log('Saved — restarting in a moment', 'ok');
+      setDot('http-dot', '');
+      $('http-label').textContent = 'Restarting';
+    } else {
+      log('Saved (no restart)', 'ok');
+      $('btn-apply').disabled = false;
+      $('btn-save').disabled = false;
+    }
   } catch (e) {
-    log('Apply failed: ' + e.message, 'err');
+    log('Save failed: ' + e.message, 'err');
     $('btn-apply').disabled = false;
+    $('btn-save').disabled = false;
   }
 }
 
@@ -889,6 +739,7 @@ async function startOta() {
   $('btn-ota').disabled = true;
   $('btn-refresh').disabled = true;
   $('btn-apply').disabled = true;
+  $('btn-save').disabled = true;
   const bar = $('ota-bar-fill');
   const stats = $('ota-stats');
   bar.style.width = '0';
@@ -925,25 +776,23 @@ async function startOta() {
     $('btn-ota').disabled = false;
     $('btn-refresh').disabled = false;
     $('btn-apply').disabled = false;
+    $('btn-save').disabled = false;
   }
 }
 
 // --- LED controls -----------------------------------------------------------
 
-let ledCurrentMode = 4; // default auto
-
-function ledModeLabel(m) {
-  return ['Off','Solid','Breath','Rainbow','Auto','Chase','Sparkle','Heartbeat'][m] || '?';
-}
+let ledCurrentMode = 10; // Alive, the default
 
 function updateLedModeButtons(mode) {
   ledCurrentMode = mode;
   document.querySelectorAll('#led-mode-btns button').forEach(btn => {
     btn.classList.toggle('active', parseInt(btn.dataset.mode) === mode);
   });
-  // Show color picker for modes that use a user-chosen color
-  const colorModes = [1, 2, 5, 6, 7]; // Solid, Breath, Chase, Sparkle, Heartbeat
-  $('led-color-area').style.display = colorModes.includes(mode) ? '' : 'none';
+  // The colour picker for the effects that draw from a colour theme
+  // (Solid, Breathe, Chase, Sparkle, Wave).
+  const colorModes = [1, 2, 5, 6, 8];
+  $('led-color-area').hidden = !colorModes.includes(mode);
 }
 
 async function sendLedPatch(patch) {
@@ -963,7 +812,7 @@ async function sendLedPatch(patch) {
 async function loadLedState() {
   try {
     const s = await fetchJSON('/api/led-state');
-    updateLedModeButtons(typeof s.mode === 'number' ? s.mode : 4);
+    updateLedModeButtons(typeof s.mode === 'number' ? s.mode : 10);
     if (s.brightness != null) {
       $('led-brightness').value = s.brightness;
       $('led-bright-pct').textContent = Math.round(s.brightness / 255 * 100) + '%';
@@ -1002,7 +851,8 @@ $('led-color').addEventListener('change', () => {
 // --- Wire up ---
 
 $('btn-refresh').addEventListener('click', refresh);
-$('btn-apply').addEventListener('click', apply);
+$('btn-apply').addEventListener('click', () => apply(true));
+$('btn-save').addEventListener('click', () => apply(false));
 $('btn-ota').addEventListener('click', startOta);
 
 refresh();
