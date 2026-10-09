@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -218,6 +219,44 @@ std::string new_photo_name(const std::vector<std::string>& existing)
 
 void open_decorate();
 void open_viewer(std::vector<std::string> names, std::size_t index);
+
+// Photos whose picture is garbage: a bad camera frame saved as a perfectly
+// valid JPEG (magenta / green streaks), so decoding can't tell. Judged from
+// the gallery's thumbnail: streaks change a lot from row to row and little
+// along a row; a real photo changes about as much both ways.
+std::mutex g_damaged_mu;
+std::set<std::string> g_damaged; // file names; g_damaged_mu
+
+bool looks_damaged(const std::uint16_t* px, int w, int h)
+{
+    auto rgb8 = [](std::uint16_t v, int& r, int& g, int& b) {
+        v = static_cast<std::uint16_t>((v >> 8) | (v << 8)); // sprites store byte-swapped
+        r = ((v >> 11) & 0x1F) << 3;
+        g = ((v >> 5) & 0x3F) << 2;
+        b = (v & 0x1F) << 3;
+    };
+    long down = 0, across = 0;
+    for (int y = 0; y + 1 < h; ++y) {
+        for (int x = 0; x + 1 < w; ++x) {
+            int r0, g0, b0, r1, g1, b1, r2, g2, b2;
+            rgb8(px[y * w + x], r0, g0, b0);
+            rgb8(px[(y + 1) * w + x], r1, g1, b1);
+            rgb8(px[y * w + x + 1], r2, g2, b2);
+            down += std::abs(r0 - r1) + std::abs(g0 - g1) + std::abs(b0 - b1);
+            across += std::abs(r0 - r2) + std::abs(g0 - g2) + std::abs(b0 - b2);
+        }
+    }
+    const long n = static_cast<long>(w - 1) * (h - 1);
+    // Measured on the card: streaked 79 / 100 down (2.4x / 3.1x across);
+    // real photos at most 40 down and 1.25x.
+    return n > 0 && down / n > 55 && down * 10 > across * 18;
+}
+
+bool damaged(const std::string& name)
+{
+    std::lock_guard lock{g_damaged_mu};
+    return g_damaged.count(name) != 0;
+}
 
 void flash_ring()
 {
@@ -833,6 +872,10 @@ public:
                     }
                     const auto* b = static_cast<const std::uint16_t*>(t.getBuffer());
                     thumbs.emplace_back(b, b + kThumbW * kThumbH);
+                    const bool bad = looks_damaged(b, kThumbW, kThumbH);
+                    std::lock_guard dl{g_damaged_mu};
+                    if (bad) g_damaged.insert(names[i]);
+                    else g_damaged.erase(names[i]);
                 }
             }
             std::lock_guard lock{mutex_};
@@ -869,6 +912,20 @@ public:
         for (std::size_t i = 0; i < thumbs_.size() && i < static_cast<std::size_t>(ui::GalleryHits::kMax); ++i) {
             const ui::Rect& r = hits_.image[i];
             if (r.w == 0) continue;
+            const std::size_t at = static_cast<std::size_t>(page_) * kPerPage + i;
+            if (at < names_.size() && damaged(names_[at])) {
+                // Not the streaks: say what it is (tap: the viewer, with Delete).
+                const ui::Skin& sk = ui::skin();
+                cv.fillRect(r.x, r.y, r.w, r.h, ui::c565(cv, sk.ink(ui::Ink::Surface2)));
+                cv.drawRect(r.x, r.y, r.w, r.h, ui::c565(cv, sk.ink(ui::Ink::Border)));
+                cv.setFont(sk.font(ui::Font::Small));
+                cv.setTextSize(1);
+                cv.setTextDatum(lgfx::textdatum_t::middle_center);
+                cv.setTextColor(ui::c565(cv, sk.ink(ui::Ink::Dim)));
+                cv.drawString("Damaged", r.x + r.w / 2, r.y + r.h / 2 - 8);
+                cv.drawString("tap to delete", r.x + r.w / 2, r.y + r.h / 2 + 8);
+                continue;
+            }
             cv.pushImage565(r.x, r.y, kThumbW, kThumbH, thumbs_[i].data());
             ui::skin().picture(cv, r);
         }
@@ -950,7 +1007,11 @@ public:
         cv.fillScreen(rgb(0, 0, 0));
         {
             std::lock_guard lock{mutex_};
-            if (!jpg_.empty()) {
+            if (!names_.empty() && damaged(names_[index_])) {
+                centre_text(cv, "This photo is damaged", kH / 2 - 10, rgb(220, 220, 230), &fonts::FreeSansBold9pt7b);
+                centre_text(cv, "(the camera saved a bad frame)", kH / 2 + 14, rgb(150, 150, 160), &fonts::Font2);
+                centre_text(cv, "Delete removes it", kH / 2 + 34, rgb(150, 150, 160), &fonts::Font2);
+            } else if (!jpg_.empty()) {
                 cv.drawJpgScaled(jpg_.data(), jpg_.size(), 0, 0, kW, kH, 0.5f);
                 ui::skin().picture(cv, ui::Rect{0, 0, kW, kH});
             } else centre_text(cv, "Loading...", kH / 2, rgb(200, 200, 210), &fonts::FreeSansBold9pt7b);
