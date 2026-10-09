@@ -86,6 +86,7 @@ Meta g_meta;
 std::uint32_t g_duration = 0;
 int g_vw = 0, g_vh = 0;
 bool g_spoken = false;
+bool g_readalong = false;
 bool g_eof = false;
 bool g_saw_video = false;  // this item has sent frames (stays set across pause/seek)
 std::string g_open_ref;    // item the net task last opened
@@ -99,6 +100,10 @@ bool g_ring_pts_valid = false;
 
 std::deque<Frame> g_frames;
 std::deque<Cue> g_cues;
+Cue g_last_cue{};      // the newest cue that has ended (current_subtitle's hold)
+// Read-along books send a cue per word, a few seconds ahead: room for ~10
+// words a second.
+constexpr std::size_t kMaxCues = 64;
 
 std::atomic<std::uint32_t> g_gen{0};
 std::atomic<std::uint32_t> g_resumes{0}; // bumped by a resume from an in-place pause
@@ -152,6 +157,7 @@ void flush_buffers_locked()
     g_ring_pts_valid = false;
     g_frames.clear();
     g_cues.clear();
+    g_last_cue = {};
     g_eof = false;
 }
 
@@ -185,6 +191,7 @@ public:
         g_meta = in.meta;
         g_duration = in.duration_ms;
         g_spoken = in.spoken;
+        g_readalong = in.readalong;
         g_vw = in.video_w;
         g_vh = in.video_h;
         g_rate = std::clamp<std::uint32_t>(in.rate, 8000, kMaxRate);
@@ -236,7 +243,7 @@ public:
         std::lock_guard lock{g_mutex};
         if (!alive()) return;
         g_cues.push_back({start, end, std::move(text)});
-        while (g_cues.size() > 40) g_cues.pop_front();
+        while (g_cues.size() > kMaxCues) g_cues.pop_front();
     }
 
 private:
@@ -725,6 +732,7 @@ Status status()
     s.video_w = g_vw;
     s.video_h = g_vh;
     s.spoken = g_spoken;
+    s.readalong = g_readalong;
     s.position_ms = g_position.load();
     s.duration_ms = g_duration;
     s.queue_index = g_index;
@@ -805,14 +813,20 @@ const std::vector<std::uint8_t>* art(const std::string& ref, std::function<void(
     return p != nullptr ? p->art(ref, std::move(ready)) : nullptr;
 }
 
-std::string current_subtitle()
+std::string current_subtitle(std::uint32_t hold_ms)
 {
     const std::uint32_t pos = g_position.load();
     std::lock_guard lock{g_mutex};
-    while (!g_cues.empty() && g_cues.front().end < pos) g_cues.pop_front();
+    while (!g_cues.empty() && g_cues.front().end < pos) {
+        g_last_cue = std::move(g_cues.front());
+        g_cues.pop_front();
+    }
     for (const auto& c : g_cues) {
         if (c.start <= pos && pos < c.end) return c.text;
         if (c.start > pos) break;
+    }
+    if (hold_ms > 0 && !g_last_cue.text.empty() && pos >= g_last_cue.end && pos - g_last_cue.end < hold_ms) {
+        return g_last_cue.text;
     }
     return {};
 }

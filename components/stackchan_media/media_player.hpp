@@ -85,6 +85,7 @@ struct Status {
     bool video = false;
     int video_w = 0, video_h = 0;
     bool spoken = false; // audiobook / podcast: skip -15 / +30 instead of -30 / +30
+    bool readalong = false; // a read-along book: the player shows the spoken word
     std::uint32_t position_ms = 0;
     std::uint32_t duration_ms = 0;
     std::size_t queue_index = 0, queue_size = 0;
@@ -117,7 +118,9 @@ Source source();
 const std::vector<std::uint8_t>* cover(const std::string& ref, int size, std::function<void()> ready);
 const std::vector<std::uint8_t>* art(const std::string& ref, std::function<void()> ready);
 
-// Subtitle text to show right now (empty = none).
-std::string current_subtitle();
+// Subtitle text to show right now (empty = none). hold_ms keeps a cue that
+// just ended until the next one starts, up to that long (read-along words
+// stay up through the pause between sentences).
+std::string current_subtitle(std::uint32_t hold_ms = 0);
 
 } // namespace stackchan::app::media

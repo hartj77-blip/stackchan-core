@@ -31,6 +31,7 @@ struct Info {
     std::uint32_t rate = 24000;    // PCM sample rate, mono; at most kMaxRate
     int video_w = 0, video_h = 0;  // frames' size, 0 = no video
     bool spoken = false;           // audiobook / podcast: -15 / +30 skips
+    bool readalong = false;        // subtitle cues are single words, shown big
 };
 
 // The highest PCM rate a source may send: sources resample above it (the

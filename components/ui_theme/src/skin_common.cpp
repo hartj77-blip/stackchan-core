@@ -337,6 +337,76 @@ Rect Skin::sheet(Canvas& cv, Rect r, const char* title) const
     return {r.x + 8, r.y + kTitleH, r.w - 16, r.h - kTitleH - 8};
 }
 
+// ---- the read-along word -----------------------------------------------------------
+
+namespace detail {
+namespace {
+int line_h(const lgfx::IFont* f)
+{
+    lgfx::FontMetrics m{};
+    f->getDefaultMetric(&m);
+    return m.height;
+}
+
+// `word` in f as one line, or two broken after the hyphen nearest the middle;
+// false if neither fits w x h.
+bool fit_word(Canvas& cv, const lgfx::IFont* f, const std::string& word, int w, int h, std::vector<std::string>& out)
+{
+    cv.setFont(f);
+    cv.setTextSize(1);
+    const int lh = line_h(f);
+    if (lh > h) return false;
+    if (cv.textWidth(word.c_str()) <= w) {
+        out = {word};
+        return true;
+    }
+    if (2 * lh > h) return false;
+    int best = -1, best_w = w + 1;
+    for (std::size_t i = 1; i + 1 < word.size(); ++i) {
+        if (word[i] != '-') continue;
+        const std::string a = word.substr(0, i + 1), b = word.substr(i + 1);
+        const int wide = std::max(cv.textWidth(a.c_str()), cv.textWidth(b.c_str()));
+        if (wide <= w && wide < best_w) {
+            best = int(i);
+            best_w = wide;
+        }
+    }
+    if (best < 0) return false;
+    out = {word.substr(0, best + 1), word.substr(best + 1)};
+    return true;
+}
+} // namespace
+
+void draw_word(Canvas& cv, Rect r, const std::string& word, Rgb ink, std::initializer_list<const lgfx::IFont*> sizes)
+{
+    if (word.empty() || sizes.size() == 0) return;
+    std::vector<std::string> lines;
+    const lgfx::IFont* f = nullptr;
+    for (const lgfx::IFont* s : sizes) {
+        if (fit_word(cv, s, word, r.w, r.h, lines)) {
+            f = s;
+            break;
+        }
+    }
+    if (f == nullptr) { // longer than anything: the smallest size, cut
+        f = *(sizes.end() - 1);
+        cv.setFont(f);
+        lines = {ellipsize(cv, word, r.w)};
+    }
+    cv.setFont(f);
+    const int lh = line_h(f), n = int(lines.size());
+    const int y0 = r.y + (r.h - lh * n) / 2;
+    for (int i = 0; i < n; ++i) {
+        put(cv, f, lines[i].c_str(), r.x + r.w / 2, y0 + i * lh + lh / 2, ink, lgfx::textdatum_t::middle_center);
+    }
+}
+} // namespace detail
+
+void Skin::player_word(Canvas& cv, Rect r, const std::string& word, Rgb ink) const
+{
+    detail::draw_word(cv, r, word, ink, {detail::kWord44, detail::kAquaB26, detail::kAquaB15});
+}
+
 // ---- the player ------------------------------------------------------------------
 //   [<]  Track 3 of 12 - Sleep 14m   [...][X]
 //   [cover]  Title, two lines / Artist / Album or state
@@ -363,7 +433,16 @@ void Skin::player(Canvas& cv, const PlayerView& v, PlayerHits& hits) const
     for (int i = 0; i < 4; ++i) hits.ctrl[i] = {i * kPitch, kCtrlY - 4, kPitch, kH - kCtrlY + 4};
     hits.panel_y = kPanelY;
 
-    if (!v.video) {
+    if (v.word_mode) { // the word where the cover and title go
+        cv.fillScreen(c(cv, 16, 18, 24));
+        hits.cover = {};
+        hits.word = {0, kHdrH + 2, kW, kPanelY - kHdrH - 2};
+        player_word(cv, Rect{8, kHdrH + 6, kW - 16, kPanelY - kHdrH - 12}, v.word, {245, 245, 250});
+        if (!v.info.empty()) { // Paused / Loading, small under the word
+            const Rgb ic = v.info_level == Level::Crit ? Rgb{255, 120, 100} : Rgb{235, 200, 90};
+            put(cv, &fonts::FreeSans9pt7b, v.info.c_str(), kW / 2, kPanelY - 8, ic, lgfx::textdatum_t::middle_center);
+        }
+    } else if (!v.video) {
         cv.fillScreen(c(cv, 16, 18, 24));
         if (v.cover != nullptr) {
             cv.setClipRect(kCoverX, kCoverY, kCover, kCover);

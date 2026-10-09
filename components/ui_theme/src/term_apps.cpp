@@ -285,7 +285,16 @@ void notice(const Skin&, Canvas& cv, const char* text)
 void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits)
 {
     hits = {};
-    if (!v.video) {
+    if (v.word_mode) {
+        // A read-along book: the word big in the box, the state above it.
+        cv.fillScreen(c565(cv, kBg));
+        box(cv, 0, 1, kCols, 8, kDim, v.header.empty() ? "" : cut(lower(v.header), 30));
+        const bool paused = v.info_level == Level::Warn, err = v.info_level == Level::Crit;
+        const std::string state = err ? "[error]" : paused ? "[paused]" : v.info_level == Level::Unknown ? "[loading]" : "[playing]";
+        t(cv, state, 1.5f, 2, err ? kRed : paused ? kAmber : kDim);
+        s.player_word(cv, Rect{cx(1), cy(3), kW - 2 * cx(1), cy(8) - cy(3)}, v.word, kTitle);
+        hits.word = {0, cy(2), kW, cy(8) - cy(2)};
+    } else if (!v.video) {
         cv.fillScreen(c565(cv, kBg));
         box(cv, 0, 1, kCols, 8, kDim, v.header.empty() ? "" : cut(lower(v.header), 30));
         constexpr int kCx = 12, kCy = 36, kC = kPlayerCover;
