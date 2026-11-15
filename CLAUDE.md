@@ -1,9 +1,9 @@
 # stackchan-core — working conventions
 
 Shared firmware core for the three Stack-chan tiers (see [README](README.md)):
-**Gemini** (base, `~/stackchan-gemini`), **Roombot** (mid,
-`~/stackchan-roombot`) and **Server Bot** (top, `~/stackchan-serverbot`,
-firmware in `firmware/`). Each pulls this repo in as the `core/` submodule.
+**Gemini** (base, `stackchan-gemini`), **Roombot** (mid,
+`stackchan-roombot`) and **Server Bot** (top, `stackchan-serverbot`,
+firmware in `firmware/`); the checkouts sit next to this one. Each pulls this repo in as the `core/` submodule.
 
 ## Rules
 

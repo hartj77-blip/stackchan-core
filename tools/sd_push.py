@@ -10,13 +10,13 @@
     tools/sd_push.py rm SD_PATH                delete a file or folder
 
 Environment:
-    STACKCHAN_HOST   the robot's address (default 192.168.12.150)
+    STACKCHAN_HOST   the robot's address (required; Settings shows it, e.g. stackchan-xxxxxx.local)
     STACKCHAN_TIER   gemini / roombot / serverbot (default: ask the robot which one it runs)
     STACKCHAN_TOKEN  the remote token, if the firmware has one (CONFIG_STACKCHAN_REMOTE_TOKEN)
 
 Examples:
     tools/sd_push.py push ~/Music/"Abbey Road"
-    tools/sd_push.py push /mnt/storage512/roombot-stickers "/sd/photos/sticker packs"
+    tools/sd_push.py push ~/Pictures/stickers "/sd/photos/sticker packs"
     tools/sd_push.py pull /sd/photos ~/Pictures/stack-chan
 
 Copying with a card reader works just as well: songs go anywhere under music/
@@ -38,7 +38,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-HOST = os.environ.get("STACKCHAN_HOST", os.environ.get("ROOMBOT_HOST", "192.168.12.150"))
+HOST = os.environ.get("STACKCHAN_HOST", os.environ.get("ROOMBOT_HOST", ""))
 TOKEN = os.environ.get("STACKCHAN_TOKEN", "")
 TIERS = ("gemini", "roombot", "serverbot")
 _tier = os.environ.get("STACKCHAN_TIER", "")
@@ -196,6 +196,8 @@ def main():
     args = sys.argv[1:]
     if not args:
         sys.exit(__doc__)
+    if not HOST:
+        sys.exit("set STACKCHAN_HOST to the robot's address")
     cmd = args[0]
     if cmd == "push" and len(args) >= 2:
         push(args[1], args[2] if len(args) > 2 else "")

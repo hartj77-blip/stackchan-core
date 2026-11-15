@@ -96,10 +96,12 @@ What a tier can plug in:
 | Its own card kinds, UID-linked cards, cards-app lists | `nfc::Hooks` (`nfc::init`) |
 | Idle behaviour | `app::last_touch_ms()` |
 
-The tiers today: Gemini (`~/stackchan-gemini`, base: the core + the photo
-booth), Roombot (`~/stackchan-roombot`, mid: the bedroom apps and a PC hub)
-and Server Bot (`~/stackchan-serverbot/firmware`, top: the desk). The same
-robot swaps between them over Wi-Fi (`script/ota_wifi.py` in each).
+The tiers today: Gemini
+([stackchan-gemini](https://github.com/hartj77-blip/stackchan-gemini), base:
+the core + the photo booth, SD-card music and NFC cards; start there to
+build a robot), Roombot (mid: the bedroom apps and a PC hub) and Server Bot
+(top: the desk). The same robot swaps between them over Wi-Fi
+(`script/ota_wifi.py` in each).
 
 ## License
 
