@@ -96,6 +96,12 @@
   .rc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-top: 0.5rem; }
   .rc-grid button { min-width: 0; padding: 0.5rem 0.25rem; }
   .rc-grid button.active { border-color: var(--accent); background: var(--accent-soft); }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-bottom: 1rem; position: sticky; top: 0; z-index: 2;
+          background: var(--card); padding: 0.5rem 0; }
+  .tabs button { min-width: 0; padding: 0.5rem 0.25rem; border-width: 2px; }
+  .tabs button.active { border-color: var(--accent); background: var(--accent-soft); }
+  #unlock { margin: 0 0 1rem; }
+  #unlock[hidden], #tab-control[hidden], #tab-cards[hidden], #tab-setup[hidden], #rc-none[hidden], #nfc-none[hidden] { display: none; }
   #rc-section h3 { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
   .nfc-will { margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--field); border: 1px solid var(--border); border-radius: 6px; }
   .nfc-will ol { margin: 0.25rem 0 0 1.25rem; }
@@ -134,8 +140,8 @@
 </head>
 <body>
 <div class="card">
-  <h1>Stack-chan settings</h1>
-  <p class="subtitle">Wi-Fi, the Gemini key, voice and persona, lights, head range and firmware</p>
+  <h1>Stack-chan</h1>
+  <p class="subtitle">Control the robot, make NFC cards, and set it up</p>
 
   <div class="status-bar">
     <span class="dot" id="http-dot"></span>
@@ -150,6 +156,182 @@
     </span>
   </div>
 
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="control" class="active">Control</button>
+    <button type="button" role="tab" data-tab="cards">NFC cards</button>
+    <button type="button" role="tab" data-tab="setup">Setup</button>
+  </div>
+
+  <div class="nfc-wait" id="unlock" hidden>
+    <strong>Connect this browser to the robot</strong>
+    <p class="hint" id="unlock-text">Press Connect, then tap <strong>Allow</strong> on the robot's screen. You only do this once per browser.</p>
+    <div class="row"><button type="button" id="unlock-go" class="primary">Connect</button></div>
+    <details style="margin-top:0.5rem">
+      <summary class="hint" style="cursor:pointer">Or type the remote token</summary>
+      <input type="password" id="unlock-token" autocomplete="off" placeholder="the robot's remote token" style="margin-top:0.5rem">
+      <div class="row"><button type="button" id="unlock-token-go">Unlock</button></div>
+    </details>
+  </div>
+
+  <div id="tab-control">
+    <p class="hint" id="rc-none" hidden>This firmware has no remote control. Use Setup.</p>
+  <div id="rc-section">
+
+    <div id="rc-body" hidden>
+      <p class="hint" id="rc-state">Connecting...</p>
+      <img class="rc-screen" id="rc-screen" alt="The robot's screen" draggable="false">
+      <p class="hint">The robot's screen. Tap or swipe on it here as you would on the robot.</p>
+      <div class="row">
+        <button type="button" id="rc-go-face">Face</button>
+        <button type="button" id="rc-go-apps">Apps</button>
+        <label class="toggle-label" style="margin-top:0"><input type="checkbox" id="rc-live" checked> Live picture</label>
+      </div>
+
+      <div id="rc-media" hidden>
+        <h3>Music and video</h3>
+        <p class="hint" id="rc-media-now">Nothing playing</p>
+        <div class="rc-grid" style="grid-template-columns: repeat(4, 1fr)">
+          <button type="button" data-media="prev">Prev</button>
+          <button type="button" data-media="pause" id="rc-media-pause">Pause</button>
+          <button type="button" data-media="next">Next</button>
+          <button type="button" data-media="stop">Stop</button>
+        </div>
+        <label for="rc-media-vol">Volume: <span id="rc-media-pct">—</span></label>
+        <input type="range" id="rc-media-vol" min="0" max="100" step="5">
+        <div id="rc-media-play" hidden>
+          <label for="rc-media-pick">Play from the SD card</label>
+          <select id="rc-media-pick"></select>
+          <input type="text" id="rc-media-find" maxlength="60" placeholder="a song, album, artist or video name" hidden style="margin-top:0.5rem">
+          <div class="row"><button type="button" id="rc-media-go" class="primary">Play</button></div>
+        </div>
+      </div>
+
+      <h3>Voice</h3>
+      <label class="toggle-label"><input type="checkbox" id="rc-ai"> AI assistant (off: it doesn't listen or answer)</label>
+      <label class="toggle-label"><input type="checkbox" id="rc-speak"> Speak replies (off: text on its screen only)</label>
+      <label class="toggle-label"><input type="checkbox" id="rc-always"> Always listening (off: pat its head to talk)</label>
+      <div class="row"><button type="button" id="rc-listen">Listen now</button></div>
+      <label for="rc-text">Make it talk</label>
+      <input type="text" id="rc-text" maxlength="200" placeholder="Hello there!">
+      <div class="row">
+        <button type="button" id="rc-say">Say this</button>
+        <button type="button" id="rc-ask">Ask it this</button>
+      </div>
+      <label for="rc-voice-vol">Voice volume: <span id="rc-voice-pct">—</span></label>
+      <input type="range" id="rc-voice-vol" min="0" max="100" step="5">
+
+      <h3>Movement</h3>
+      <label for="rc-head-mode">Head</label>
+      <select id="rc-head-mode">
+        <option value="locked">Locked (moves only when told)</option>
+        <option value="random">Random (looks around)</option>
+        <option value="off">Off (motors off)</option>
+      </select>
+      <div class="rc-pad">
+        <span></span><button type="button" data-look="up">Up</button><span></span>
+        <button type="button" data-look="left">Left</button><button type="button" data-look="center">Centre</button><button type="button" data-look="right">Right</button>
+        <span></span><button type="button" data-look="down">Down</button><span></span>
+      </div>
+      <label for="rc-yaw">Turn: <span id="rc-yaw-deg">—</span></label>
+      <input type="range" id="rc-yaw" step="1">
+      <label for="rc-pitch">Tilt: <span id="rc-pitch-deg">—</span></label>
+      <input type="range" id="rc-pitch" step="1">
+      <div class="row">
+        <button type="button" id="rc-dance">Dance</button>
+        <button type="button" id="rc-wave">Wave &amp; greet</button>
+      </div>
+
+      <h3>Face</h3>
+      <div class="rc-grid" id="rc-faces"></div>
+
+      <h3>Screen and apps</h3>
+      <label for="rc-bright">Screen brightness: <span id="rc-bright-pct">—</span></label>
+      <input type="range" id="rc-bright" min="5" max="100" step="5">
+      <label>Open an app on the robot</label>
+      <div class="rc-grid" id="rc-apps"></div>
+    </div>
+  </div>
+
+  <details class="section" id="led-section">
+    <summary>Lights on the back</summary>
+    <p class="hint">The light bars on the base: the same effects as the LEDs app on the robot. Changes show and save at once. <strong>Alive</strong> breathes with Stack-chan's mood.</p>
+    <div class="led-mode-btns" id="led-mode-btns">
+      <button type="button" data-mode="10">Alive</button>
+      <button type="button" data-mode="1">Solid</button>
+      <button type="button" data-mode="2">Breathe</button>
+      <button type="button" data-mode="8">Wave</button>
+      <button type="button" data-mode="5">Chase</button>
+      <button type="button" data-mode="6">Sparkle</button>
+      <button type="button" data-mode="3">Rainbow</button>
+      <button type="button" data-mode="9">Police</button>
+      <button type="button" data-mode="0">Off</button>
+    </div>
+    <div id="led-color-area" hidden>
+      <label for="led-color">Color</label>
+      <input type="color" id="led-color" value="#2878ff">
+    </div>
+    <label for="led-brightness">Brightness: <span id="led-bright-pct">—</span></label>
+    <input type="range" id="led-brightness" min="0" max="255" value="90">
+  </details>
+  </div>
+
+  <div id="tab-cards" hidden>
+    <p class="hint" id="nfc-none" hidden>This firmware has no NFC cards.</p>
+  <div id="nfc-section">
+    <p class="hint">Make a card that does something when it's tapped on the robot: say a phrase, play a song or a video, change the lights, or several things at once. Works with ordinary NTAG213 / 215 / 216 cards and stickers.</p>
+
+    <div id="nfc-body" hidden>
+      <p class="hint" id="nfc-reader"></p>
+
+      <label for="nfc-kind">What should the card do?</label>
+      <select id="nfc-kind">
+        <option value="say">Say a phrase</option>
+        <option value="ask">Ask the assistant something</option>
+        <option value="music">Play music</option>
+        <option value="video">Play a video</option>
+        <option value="led">Change the lights</option>
+        <option value="face">Make a face</option>
+        <option value="move">Dance or wave</option>
+        <option value="app">Open an app</option>
+        <option value="vol">Set the volume</option>
+        <option value="media">Pause or stop what's playing</option>
+      </select>
+      <div id="nfc-fields"></div>
+
+      <div class="row">
+        <button type="button" id="nfc-add">+ Add another step</button>
+        <span class="hint" id="nfc-add-hint">for a card that does several things</span>
+      </div>
+      <div class="nfc-will" id="nfc-will" hidden>
+        <strong>This card will:</strong>
+        <ol id="nfc-steps"></ol>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="nfc-try">Try it now</button>
+        <button type="button" id="nfc-write" class="primary">Write to card</button>
+      </div>
+      <div class="nfc-wait" id="nfc-wait" hidden>
+        <div id="nfc-wait-text"></div>
+        <div class="row"><button type="button" id="nfc-cancel">Cancel</button></div>
+      </div>
+
+      <label for="nfc-name">Keep it in My cards</label>
+      <input type="text" id="nfc-name" maxlength="40" placeholder="a name for it (optional)">
+      <div class="row">
+        <button type="button" id="nfc-save">Save to My cards</button>
+        <button type="button" id="nfc-new" hidden>Start a new card</button>
+      </div>
+
+      <h3>My cards <span class="hint" id="nfc-count"></span></h3>
+      <p class="hint">Saved on the robot. They also show on its screen under Apps &gt; NFC cards &gt; More &gt; My cards.</p>
+      <div id="nfc-saved"></div>
+    </div>
+  </div>
+  </div>
+
+  <div id="tab-setup" hidden>
+    <p class="hint" style="margin-bottom:0.75rem">What the robot needs to work, and what can't be set on its own screen: Wi-Fi, the Gemini key, its voice and personality, firmware updates. Press <strong>Save</strong> at the bottom when you change something here.</p>
   <div class="device-info" id="device-info">
     <div class="row"><span class="key">Firmware</span><span class="val" id="dis-fw">—</span></div>
     <div class="row"><span class="key">ESP-IDF</span><span class="val" id="dis-idf">—</span></div>
@@ -221,90 +403,6 @@
   </div>
   <p class="hint">When set, enables the <code>/mcp/*</code> API (Claude Code Channel). When empty, <code>/mcp/*</code> returns 404 (applies after a restart).</p>
 
-  <details class="section" id="rc-section" hidden open>
-    <summary>Remote Control</summary>
-
-    <div id="rc-token-area" hidden>
-      <label for="rc-token">Remote token</label>
-      <input type="password" id="rc-token" autocomplete="off" placeholder="the robot's remote token">
-      <p class="hint">This robot asks for its remote token (CONFIG_STACKCHAN_REMOTE_TOKEN). It's kept in this browser only.</p>
-      <div class="row"><button type="button" id="rc-token-save">Unlock</button></div>
-    </div>
-
-    <div id="rc-body" hidden>
-      <p class="hint" id="rc-state">Connecting...</p>
-      <img class="rc-screen" id="rc-screen" alt="The robot's screen" draggable="false">
-      <p class="hint">The robot's screen. Tap or swipe on it here as you would on the robot.</p>
-      <div class="row">
-        <button type="button" id="rc-go-face">Face</button>
-        <button type="button" id="rc-go-apps">Apps</button>
-        <label class="toggle-label" style="margin-top:0"><input type="checkbox" id="rc-live" checked> Live picture</label>
-      </div>
-
-      <h3>Voice</h3>
-      <label class="toggle-label"><input type="checkbox" id="rc-ai"> AI assistant (off: it doesn't listen or answer)</label>
-      <label class="toggle-label"><input type="checkbox" id="rc-speak"> Speak replies (off: text on its screen only)</label>
-      <label class="toggle-label"><input type="checkbox" id="rc-always"> Always listening (off: pat its head to talk)</label>
-      <div class="row"><button type="button" id="rc-listen">Listen now</button></div>
-      <label for="rc-text">Make it talk</label>
-      <input type="text" id="rc-text" maxlength="200" placeholder="Hello there!">
-      <div class="row">
-        <button type="button" id="rc-say">Say this</button>
-        <button type="button" id="rc-ask">Ask it this</button>
-      </div>
-      <label for="rc-voice-vol">Voice volume: <span id="rc-voice-pct">—</span></label>
-      <input type="range" id="rc-voice-vol" min="0" max="100" step="5">
-
-      <h3>Movement</h3>
-      <label for="rc-head-mode">Head</label>
-      <select id="rc-head-mode">
-        <option value="locked">Locked (moves only when told)</option>
-        <option value="random">Random (looks around)</option>
-        <option value="off">Off (motors off)</option>
-      </select>
-      <div class="rc-pad">
-        <span></span><button type="button" data-look="up">Up</button><span></span>
-        <button type="button" data-look="left">Left</button><button type="button" data-look="center">Centre</button><button type="button" data-look="right">Right</button>
-        <span></span><button type="button" data-look="down">Down</button><span></span>
-      </div>
-      <label for="rc-yaw">Turn: <span id="rc-yaw-deg">—</span></label>
-      <input type="range" id="rc-yaw" step="1">
-      <label for="rc-pitch">Tilt: <span id="rc-pitch-deg">—</span></label>
-      <input type="range" id="rc-pitch" step="1">
-      <div class="row">
-        <button type="button" id="rc-dance">Dance</button>
-        <button type="button" id="rc-wave">Wave &amp; greet</button>
-      </div>
-
-      <h3>Face</h3>
-      <div class="rc-grid" id="rc-faces"></div>
-
-      <div id="rc-media" hidden>
-        <h3>Music and video</h3>
-        <p class="hint" id="rc-media-now">Nothing playing</p>
-        <div class="rc-grid" style="grid-template-columns: repeat(4, 1fr)">
-          <button type="button" data-media="prev">Prev</button>
-          <button type="button" data-media="pause" id="rc-media-pause">Pause</button>
-          <button type="button" data-media="next">Next</button>
-          <button type="button" data-media="stop">Stop</button>
-        </div>
-        <label for="rc-media-vol">Volume: <span id="rc-media-pct">—</span></label>
-        <input type="range" id="rc-media-vol" min="0" max="100" step="5">
-        <div id="rc-media-play" hidden>
-          <label for="rc-media-pick">Play from the SD card</label>
-          <select id="rc-media-pick"></select>
-          <input type="text" id="rc-media-find" maxlength="60" placeholder="a song, album, artist or video name" hidden style="margin-top:0.5rem">
-          <div class="row"><button type="button" id="rc-media-go" class="primary">Play</button></div>
-        </div>
-      </div>
-
-      <h3>Screen and apps</h3>
-      <label for="rc-bright">Screen brightness: <span id="rc-bright-pct">—</span></label>
-      <input type="range" id="rc-bright" min="5" max="100" step="5">
-      <label>Open an app on the robot</label>
-      <div class="rc-grid" id="rc-apps"></div>
-    </div>
-  </details>
 
   <details class="section" id="jtts-section">
     <summary>Idle Babble Voice (jtts)</summary>
@@ -391,87 +489,7 @@
     </div>
   </details>
 
-  <details class="section" id="led-section">
-    <summary>LED Lights</summary>
-    <p class="hint">The light bars on the base: the same effects as the LEDs app on the robot. Changes show and save at once. <strong>Alive</strong> breathes with Stack-chan's mood.</p>
-    <div class="led-mode-btns" id="led-mode-btns">
-      <button type="button" data-mode="10">Alive</button>
-      <button type="button" data-mode="1">Solid</button>
-      <button type="button" data-mode="2">Breathe</button>
-      <button type="button" data-mode="8">Wave</button>
-      <button type="button" data-mode="5">Chase</button>
-      <button type="button" data-mode="6">Sparkle</button>
-      <button type="button" data-mode="3">Rainbow</button>
-      <button type="button" data-mode="9">Police</button>
-      <button type="button" data-mode="0">Off</button>
-    </div>
-    <div id="led-color-area" hidden>
-      <label for="led-color">Color</label>
-      <input type="color" id="led-color" value="#2878ff">
-    </div>
-    <label for="led-brightness">Brightness: <span id="led-bright-pct">—</span></label>
-    <input type="range" id="led-brightness" min="0" max="255" value="90">
-  </details>
 
-  <details class="section" id="nfc-section" hidden>
-    <summary>NFC Cards</summary>
-    <p class="hint">Make a card that does something when it's tapped on the robot: say a phrase, play a song or a video, change the lights, or several things at once. Works with ordinary NTAG213 / 215 / 216 cards and stickers.</p>
-
-    <div id="nfc-token-area" hidden>
-      <label for="nfc-token">Remote token</label>
-      <input type="password" id="nfc-token" autocomplete="off" placeholder="the robot's remote token">
-      <p class="hint">This robot asks for its remote token (CONFIG_STACKCHAN_REMOTE_TOKEN). It's kept in this browser only.</p>
-      <div class="row"><button type="button" id="nfc-token-save">Unlock</button></div>
-    </div>
-
-    <div id="nfc-body" hidden>
-      <p class="hint" id="nfc-reader"></p>
-
-      <label for="nfc-kind">What should the card do?</label>
-      <select id="nfc-kind">
-        <option value="say">Say a phrase</option>
-        <option value="ask">Ask the assistant something</option>
-        <option value="music">Play music</option>
-        <option value="video">Play a video</option>
-        <option value="led">Change the lights</option>
-        <option value="face">Make a face</option>
-        <option value="move">Dance or wave</option>
-        <option value="app">Open an app</option>
-        <option value="vol">Set the volume</option>
-        <option value="media">Pause or stop what's playing</option>
-      </select>
-      <div id="nfc-fields"></div>
-
-      <div class="row">
-        <button type="button" id="nfc-add">+ Add another step</button>
-        <span class="hint" id="nfc-add-hint">for a card that does several things</span>
-      </div>
-      <div class="nfc-will" id="nfc-will" hidden>
-        <strong>This card will:</strong>
-        <ol id="nfc-steps"></ol>
-      </div>
-
-      <div class="actions">
-        <button type="button" id="nfc-try">Try it now</button>
-        <button type="button" id="nfc-write" class="primary">Write to card</button>
-      </div>
-      <div class="nfc-wait" id="nfc-wait" hidden>
-        <div id="nfc-wait-text"></div>
-        <div class="row"><button type="button" id="nfc-cancel">Cancel</button></div>
-      </div>
-
-      <label for="nfc-name">Keep it in My cards</label>
-      <input type="text" id="nfc-name" maxlength="40" placeholder="a name for it (optional)">
-      <div class="row">
-        <button type="button" id="nfc-save">Save to My cards</button>
-        <button type="button" id="nfc-new" hidden>Start a new card</button>
-      </div>
-
-      <h3>My cards <span class="hint" id="nfc-count"></span></h3>
-      <p class="hint">Saved on the robot. They also show on its screen under Apps &gt; NFC cards &gt; More &gt; My cards.</p>
-      <div id="nfc-saved"></div>
-    </div>
-  </details>
 
   <details class="section" id="ota-section">
     <summary>Firmware Update (OTA)</summary>
@@ -494,6 +512,8 @@
     <button id="btn-refresh" type="button">Reload</button>
   </div>
   <p class="hint">Save keeps everything without restarting. Settings marked "after a restart" (Wi-Fi, keys, voice, persona, servo) need Save &amp; restart, and each restart opens a new Gemini session.</p>
+
+  </div>
 
   <div class="log" id="log"></div>
 
@@ -793,6 +813,9 @@ async function refresh() {
     setFlag('flag-ssid', !!s.ssid);
     setFlag('flag-pass', !!s.has_password);
     setFlag('flag-gkey', !!s.has_gemini_key);
+    // A robot that isn't set up yet: start on Setup (once).
+    if (!s.has_gemini_key && !window.firstTabChosen) { window.firstTabChosen = true; showTab('setup'); }
+    window.firstTabChosen = true;
     setFlag('flag-en',   !!s.openai_enabled);
 
     if (s.wifi_connected) {
@@ -1316,21 +1339,61 @@ function nfcNew() {
   nfcRenderSteps();
 }
 
-function nfcAskToken() {
-  $('nfc-token-area').hidden = false;
+function nfcAskToken() { needUnlock(); }
+
+// ---- tabs, and connecting this browser --------------------------------------------
+function showTab(name) {
+  for (const t of ['control', 'cards', 'setup']) $('tab-' + t).hidden = t !== name;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  $('unlock').hidden = !unlockNeeded || name === 'setup';
+  if (name === 'control') rcPoll();
+}
+
+let unlockNeeded = false;
+function needUnlock() {
+  unlockNeeded = true;
+  $('rc-body').hidden = true;
   $('nfc-body').hidden = true;
+  $('unlock').hidden = !$('tab-setup').hidden; // Setup needs no connecting
+}
+
+function unlocked(token) {
+  nfc.token = nfcStored(token);
+  unlockNeeded = false;
+  $('unlock').hidden = true;
+  rcOpen(); nfcOpen();
+}
+
+// The robot shows Allow / No on its screen; a tap on Allow hands this browser the token.
+async function pairBrowser() {
+  const say = t => { $('unlock-text').textContent = t; };
+  $('unlock-go').disabled = true;
+  try {
+    const start = await (await fetch('/api/pair', { method: 'POST' })).json();
+    if (start.state === 'open') { unlocked(''); return; }
+    say("Now tap Allow on the robot's screen...");
+    for (let i = 0; i < 50; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const j = await (await fetch('/api/pair?id=' + start.id, { cache: 'no-store' })).json();
+      if (j.state === 'waiting') continue;
+      if (j.state === 'allowed') { log('This browser is connected to the robot', 'ok'); unlocked(j.token); say('Connected.'); return; }
+      break;
+    }
+    say("Not allowed, or nobody tapped in time. Press Connect to try again.");
+  } catch (e) {
+    say('The robot did not answer (' + e.message + '). Press Connect to try again.');
+  } finally { $('unlock-go').disabled = false; }
 }
 
 async function nfcOpen() {
   try {
     await nfcRefresh(true);
-    $('nfc-token-area').hidden = true;
     $('nfc-body').hidden = false;
     nfcFields();
     nfcRenderSteps();
   } catch (e) {
     if (e.token) nfcAskToken();
-    else { $('nfc-section').hidden = true; } // this firmware has no NFC cards
+    else { $('nfc-section').hidden = true; $('nfc-none').hidden = false; } // this firmware has no NFC cards
   }
 }
 
@@ -1338,12 +1401,11 @@ async function nfcInit() {
   if (nfc.base !== null) return; // once: the status load that calls this runs again after a Save
   nfc.base = '';
   let tier;
-  try { tier = await fetchJSON('/api/tier'); } catch { return; } // an older firmware
+  try { tier = await fetchJSON('/api/tier'); } catch { return; } // can't happen with this firmware
   nfc.root = `/api/${tier.tier}/`;
   nfc.base = nfc.root + 'nfc';
   nfc.token = nfcStored();
   rcInit();
-  $('nfc-section').hidden = false;
   $('nfc-kind').addEventListener('change', nfcFields);
   $('nfc-add').addEventListener('click', () => {
     try { nfc.steps.push(nfcFormAction()); nfcFields(); nfcRenderSteps(); $('nfc-wait').hidden = true; } // nfcFields: a clean form for the next step
@@ -1372,10 +1434,6 @@ async function nfcInit() {
     } catch (e) { nfcFail(e); }
   });
   $('nfc-new').addEventListener('click', nfcNew);
-  $('nfc-token-save').addEventListener('click', () => {
-    nfc.token = nfcStored($('nfc-token').value.trim());
-    nfcOpen(); rcOpen();
-  });
   nfcOpen();
 }
 
@@ -1411,10 +1469,7 @@ async function rcDo(note, suffix, body) {
   }
 }
 
-function rcAskToken() {
-  $('rc-token-area').hidden = false;
-  $('rc-body').hidden = true;
-}
+function rcAskToken() { needUnlock(); }
 
 // A control the user is using right now keeps its value.
 function rcSet(id, value) {
@@ -1474,7 +1529,7 @@ function rcMediaLists() {
 }
 
 async function rcPoll() {
-  if (rc.busy || !nfc.root || !$('rc-section').open || $('rc-body').hidden || document.hidden) return;
+  if (rc.busy || !nfc.root || $('tab-control').hidden || $('rc-body').hidden || document.hidden) return;
   rc.busy = true;
   try {
     rcShow(await rcCall('robot'));
@@ -1496,18 +1551,19 @@ async function rcPoll() {
 async function rcOpen() {
   try {
     rcShow(await rcCall('robot'));
-    $('rc-token-area').hidden = true;
     $('rc-body').hidden = false;
     if (!rc.timer) rc.timer = setInterval(rcPoll, 2000);
     rcPoll();
   } catch (e) {
     if (e.token) rcAskToken();
-    else $('rc-section').hidden = true; // an older firmware
+    else { $('rc-section').hidden = true; $('rc-none').hidden = false; } // an older firmware
   }
 }
 
 function rcInit() {
-  $('rc-section').hidden = false;
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  $('unlock-go').addEventListener('click', pairBrowser);
+  $('unlock-token-go').addEventListener('click', () => unlocked($('unlock-token').value.trim()));
   NFC_FACES.forEach((f, n) => {
     const b = nfcEl('button', { type: 'button', textContent: f });
     b.dataset.face = n;
@@ -1567,11 +1623,6 @@ function rcInit() {
     } else action = { a: 'play', r: v.slice(1) };
     rcDo('Playing', 'nfc', { op: 'try', action });
   });
-  $('rc-token-save').addEventListener('click', () => {
-    nfc.token = nfcStored($('rc-token').value.trim());
-    rcOpen(); nfcOpen();
-  });
-  $('rc-section').addEventListener('toggle', rcPoll);
   document.addEventListener('visibilitychange', rcPoll);
   rcOpen();
 }

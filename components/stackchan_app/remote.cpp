@@ -4,8 +4,10 @@
 #include "remote.hpp"
 #include "senses.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
+#include <esp_random.h>
 #include <esp_system.h>
 #include <esp_app_desc.h>
 #include <esp_partition.h>
@@ -23,6 +25,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 #include <M5Unified.h>
@@ -731,6 +734,123 @@ bool authorised(httpd_req_t* req)
     return diff == 0;
 }
 
+// ---- pairing: a browser gets the token by a tap on the robot ----------------
+// The web page (served by the robot, so it can't carry the token itself) asks
+// with POST /api/pair; the robot shows "Allow?" on its screen; whoever is
+// standing at the robot taps Allow, and the page's poll (GET /api/pair?id=)
+// gets the token once. No typing, and being on the Wi-Fi alone isn't enough.
+enum class Pair { None, Waiting, Allowed, Denied };
+std::mutex g_pair_mu;
+Pair g_pair = Pair::None;         // g_pair_mu
+std::string g_pair_id;            // g_pair_mu
+std::uint32_t g_pair_until = 0;   // g_pair_mu: Waiting ends (ms), or Allowed's token may still be fetched
+constexpr std::uint32_t kPairMs = 45000;
+
+std::uint32_t pair_now()
+{
+    return static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
+}
+
+void pair_answer(bool allow)
+{
+    std::lock_guard lock{g_pair_mu};
+    if (g_pair != Pair::Waiting) return;
+    g_pair = allow ? Pair::Allowed : Pair::Denied;
+    g_pair_until = pair_now() + 15000;
+}
+
+class PairScreen final : public screens::Screen {
+public:
+    bool draw(avatar::RichCanvas& cv, std::uint32_t now) override
+    {
+        {
+            std::lock_guard lock{g_pair_mu};
+            if (g_pair == Pair::Waiting && static_cast<std::int32_t>(now - g_pair_until) > 0) g_pair = Pair::Denied;
+            if (g_pair != Pair::Waiting) closing_ = true;
+        }
+        if (closing_) {
+            closing_ = false;
+            screens::remove(*this);
+            return false;
+        }
+        if (!take_dirty()) return false;
+        const ui::Skin& sk = ui::skin();
+        sk.background(cv);
+        screens::draw_header(cv, "Remote control", false);
+        cv.setFont(sk.font(ui::Font::Title));
+        cv.setTextSize(1);
+        cv.setTextColor(ui::c565(cv, sk.ink(ui::Ink::Text)));
+        cv.setTextDatum(lgfx::textdatum_t::middle_center);
+        int y = screens::content_y() + 24;
+        for (const auto& line : screens::wrap(cv, "A browser on your Wi-Fi wants to control me. Allow it?", screens::kW - 24, 4)) {
+            cv.drawString(line.c_str(), screens::kW / 2, y);
+            y += 24;
+        }
+        sk.button(cv, 6, kBtnY, kBtnW, kBtnH, "No", false);
+        sk.button(cv, 6 + kBtnW + 4, kBtnY, kBtnW, kBtnH, "Allow", true);
+        sk.finish(cv);
+        return true;
+    }
+    void on_show() override { mark_dirty(); }
+    void on_tap(int x, int y) override
+    {
+        if (y < kBtnY - 6) return;
+        pair_answer(x >= screens::kW / 2);
+    }
+    bool on_back() override
+    {
+        pair_answer(false);
+        return false;
+    }
+
+private:
+    static constexpr int kBtnW = 152, kBtnH = 52, kBtnY = 180;
+    bool closing_ = false;
+};
+PairScreen g_pair_screen;
+
+esp_err_t h_pair_post(httpd_req_t* req)
+{
+    httpd_resp_set_type(req, "application/json");
+    if (token().empty()) return httpd_resp_sendstr(req, R"({"ok":true,"state":"open"})");
+    std::string id;
+    {
+        std::lock_guard lock{g_pair_mu};
+        std::array<char, 20> hex{};
+        std::snprintf(hex.data(), hex.size(), "%08lx%08lx", static_cast<unsigned long>(esp_random()),
+                      static_cast<unsigned long>(esp_random()));
+        g_pair_id = hex.data();
+        g_pair = Pair::Waiting;
+        g_pair_until = pair_now() + kPairMs;
+        id = g_pair_id;
+    }
+    g_state->screen_wake.store(true);
+    screens::remove(g_pair_screen);
+    screens::push(g_pair_screen);
+    const std::string body = R"({"ok":true,"state":"waiting","id":")" + id + R"("})";
+    return httpd_resp_sendstr(req, body.c_str());
+}
+
+esp_err_t h_pair_get(httpd_req_t* req)
+{
+    std::array<char, 48> query{};
+    std::array<char, 24> id{};
+    httpd_resp_set_type(req, "application/json");
+    if (httpd_req_get_url_query_str(req, query.data(), query.size()) != ESP_OK ||
+        httpd_query_key_value(query.data(), "id", id.data(), id.size()) != ESP_OK) {
+        return httpd_resp_sendstr(req, R"({"ok":false,"state":"denied"})");
+    }
+    std::lock_guard lock{g_pair_mu};
+    if (g_pair == Pair::None || g_pair_id != id.data()) return httpd_resp_sendstr(req, R"({"ok":false,"state":"denied"})");
+    if (g_pair == Pair::Waiting) return httpd_resp_sendstr(req, R"({"ok":true,"state":"waiting"})");
+    const bool allowed = g_pair == Pair::Allowed;
+    g_pair = Pair::None; // answered once
+    g_pair_id.clear();
+    if (!allowed) return httpd_resp_sendstr(req, R"({"ok":true,"state":"denied"})");
+    const std::string body = R"({"ok":true,"state":"allowed","token":")" + std::string{token()} + R"("})";
+    return httpd_resp_sendstr(req, body.c_str());
+}
+
 // Each route's real handler rides in user_ctx.
 esp_err_t guarded(httpd_req_t* req)
 {
@@ -785,6 +905,13 @@ void register_routes(httpd_handle_t server)
         return httpd_resp_sendstr(req, body.c_str());
     };
     if (httpd_register_uri_handler(server, &which) != ESP_OK) ESP_LOGW(kTag, "could not register /api/tier");
+    for (const auto& [method, handler] : {std::pair{HTTP_POST, &h_pair_post}, std::pair{HTTP_GET, &h_pair_get}}) {
+        httpd_uri_t pair{};
+        pair.uri = "/api/pair";
+        pair.method = method;
+        pair.handler = handler;
+        if (httpd_register_uri_handler(server, &pair) != ESP_OK) ESP_LOGW(kTag, "could not register /api/pair");
+    }
     if (token().empty()) ESP_LOGW(kTag, "no token: the remote API is open to the LAN");
     ESP_LOGI(kTag, "remote API ready at %s*", prefix.c_str());
 }

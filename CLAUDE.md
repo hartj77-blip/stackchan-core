@@ -197,7 +197,13 @@ lines from its README to `sdkconfig.defaults.cores3`; Server Bot excludes it
   at most from the UIs). **My cards** are the user's own actions, kept in NVS
   (`nfc::saved / save / remove`, 24 at most); `{"a":"my","i":id}` runs one,
   and an action too big for the tag is written as that reference.
-- The web page's **Remote Control** section drives the whole robot: its
+- The web page has three tabs: **Control** (opens there), **NFC cards**,
+  **Setup** (what can't be set on the robot: Wi-Fi, keys, persona, OTA; a
+  robot with no Gemini key opens there). With a remote token the page shows
+  Connect: `POST /api/pair` puts Allow / No on the robot's screen
+  (`PairScreen`, `remote.cpp`) and a tap on Allow hands the page the token
+  (`GET /api/pair?id=`): no typing, and physical presence is the proof.
+- The **Control** tab drives the whole robot: its
   screen live (`screenshot.bmp`, `tap`, `swipe`), `GET / POST robot` (the
   assistant / speak / always-listening switches, voice volume, brightness,
   face, dance / wave, say / ask / listen), `head`, the media `control`

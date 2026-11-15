@@ -22,6 +22,8 @@
 //   POST robot    {ai, speak, listen_always, web_search, voice_volume, brightness,
 //                  face, gesture, say, ask, listen}: the web page's Remote control
 //   GET  /api/tier  (no token) which tier this is, and whether it wants a token
+//   POST /api/pair, GET /api/pair?id=  (no token) the web page asks for the token; the
+//                  robot shows Allow / No on its screen, and a tap on Allow hands it over
 // plus the tier's own (add_route). All ask for the tier's token
 // (Authorization: Bearer ...) when one is set.
 namespace stackchan::app::remote {
