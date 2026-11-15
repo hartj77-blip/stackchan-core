@@ -18,6 +18,10 @@
 //   GET  status   GET diag     GET screenshot.bmp    GET leds   GET sensors
 //   POST tool     {name, args} — run a voice tool (testing)
 //   POST prompt / listen / balloon / life / senses / bluetooth
+//   GET  robot    the switches, levels, face, head, apps + the tier's status fields
+//   POST robot    {ai, speak, listen_always, web_search, voice_volume, brightness,
+//                  face, gesture, say, ask, listen}: the web page's Remote control
+//   GET  /api/tier  (no token) which tier this is, and whether it wants a token
 // plus the tier's own (add_route). All ask for the tier's token
 // (Authorization: Bearer ...) when one is set.
 namespace stackchan::app::remote {

@@ -197,6 +197,12 @@ lines from its README to `sdkconfig.defaults.cores3`; Server Bot excludes it
   at most from the UIs). **My cards** are the user's own actions, kept in NVS
   (`nfc::saved / save / remove`, 24 at most); `{"a":"my","i":id}` runs one,
   and an action too big for the tag is written as that reference.
+- The web page's **Remote Control** section drives the whole robot: its
+  screen live (`screenshot.bmp`, `tap`, `swipe`), `GET / POST robot` (the
+  assistant / speak / always-listening switches, voice volume, brightness,
+  face, dance / wave, say / ask / listen), `head`, the media `control`
+  route and `open`. A new switch or level belongs in `h_robot_get/post`
+  (`remote.cpp`) and `rcShow` / `rcInit` in the page.
 - No source edits to customise: the web page's **NFC Cards** section
   (`wifi_config_service/web/settings_wifi.html`) builds, tries, writes and
   saves cards through `GET / POST /api/<tier>/nfc` (`nfc_remote.hpp`). The

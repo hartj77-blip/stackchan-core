@@ -41,6 +41,7 @@
 #include <config_service/config_service.hpp>
 #include <wifi_config_service/wifi_config_service.hpp>
 
+#include "actions.hpp"
 #include "app_launcher.hpp"
 #include "bluetooth.hpp"
 #include "head.hpp"
@@ -618,6 +619,93 @@ esp_err_t h_screenshot(httpd_req_t* req)
     return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
+// GET /api/<tier>/robot - what a control panel shows (the web page's Remote
+// control section): the switches, levels, face, head and apps, plus the
+// tier's own status fields ("media", "nfc").
+esp_err_t h_robot_get(httpd_req_t* req)
+{
+    auto pct = [](int level) { return (level * 100 + 127) / 255; };
+    cJSON* r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", true);
+    cJSON_AddBoolToObject(r, "ai", g_state->voice_enabled.load());
+    cJSON_AddBoolToObject(r, "speak", g_state->speak_replies.load());
+    cJSON_AddBoolToObject(r, "listen_always", g_state->listen_always.load());
+    cJSON_AddBoolToObject(r, "web_search", g_state->web_search.load());
+    cJSON_AddNumberToObject(r, "voice_volume", pct(g_state->voice_volume.load()));
+    cJSON_AddNumberToObject(r, "brightness", pct(settings::day_backlight()));
+    cJSON_AddNumberToObject(r, "face", g_state->expression.load());
+    cJSON_AddStringToObject(r, "assistant", settings::assistant_status().c_str());
+    cJSON_AddBoolToObject(r, "screen_asleep", g_state->screen_asleep.load());
+    cJSON* h = cJSON_AddObjectToObject(r, "head");
+    const ServoLimits lim = head::limits();
+    cJSON_AddStringToObject(h, "mode", head::mode_name(head::mode()));
+    cJSON_AddBoolToObject(h, "ready", head::ready());
+    cJSON_AddBoolToObject(h, "paused_for_audio", head::paused_for_audio());
+    cJSON_AddNumberToObject(h, "yaw", static_cast<int>(head::yaw()));
+    cJSON_AddNumberToObject(h, "pitch", static_cast<int>(head::pitch()));
+    cJSON_AddNumberToObject(h, "yaw_min", lim.yaw_min_deg);
+    cJSON_AddNumberToObject(h, "yaw_max", lim.yaw_max_deg);
+    cJSON_AddNumberToObject(h, "pitch_min", lim.pitch_min_deg);
+    cJSON_AddNumberToObject(h, "pitch_max", lim.pitch_max_deg);
+    cJSON* apps = cJSON_AddArrayToObject(r, "apps");
+    for (const auto& a : launcher::apps()) {
+        cJSON* o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "id", a.id.c_str());
+        cJSON_AddStringToObject(o, "label", a.label.c_str());
+        cJSON_AddItemToArray(apps, o);
+    }
+    if (g_status_extra != nullptr) g_status_extra(r);
+    return send_json(req, r);
+}
+
+// POST /api/<tier>/robot - any of: {"ai", "speak", "listen_always",
+// "web_search": bool} (saved, like Settings), {"voice_volume", "brightness":
+// 0..100}, {"face": 0..5}, {"gesture": "dance"|"wave"}, {"say": text} (the
+// assistant says it, or a balloon when it's off), {"ask": text}, {"listen":
+// true} (as a pat on the head).
+esp_err_t h_robot_post(httpd_req_t* req)
+{
+    cJSON* root = cJSON_Parse(read_body(req).c_str());
+    if (root == nullptr) return bad(req, "bad json");
+    auto flag = [&](const char* k, void (*set)(bool)) {
+        const cJSON* v = cJSON_GetObjectItemCaseSensitive(root, k);
+        if (cJSON_IsBool(v)) set(cJSON_IsTrue(v));
+    };
+    auto number = [&](const char* k) -> std::optional<int> {
+        const cJSON* v = cJSON_GetObjectItemCaseSensitive(root, k);
+        return cJSON_IsNumber(v) ? std::optional<int>{v->valueint} : std::nullopt;
+    };
+    auto text = [&](const char* k) {
+        const cJSON* v = cJSON_GetObjectItemCaseSensitive(root, k);
+        return std::string{cJSON_IsString(v) ? v->valuestring : ""};
+    };
+    flag("ai", settings::set_ai);
+    flag("speak", settings::set_speak);
+    flag("listen_always", settings::set_listen_always);
+    flag("web_search", settings::set_web_search);
+    if (const auto v = number("voice_volume")) settings::set_voice_volume(std::clamp(*v, 0, 100) * 255 / 100);
+    if (const auto v = number("brightness")) settings::set_day_backlight(std::clamp(*v, 3, 100) * 255 / 100, true);
+    if (const auto v = number("face")) g_state->expression.store(std::clamp(*v, 0, 5));
+    const std::string gesture = text("gesture");
+    bool done = true;
+    if (gesture == "dance") done = actions::dance_async(*g_state);
+    else if (gesture == "wave") done = actions::hello_async(*g_state);
+    if (const std::string say = text("say"); !say.empty()) {
+        if (g_state->voice_enabled.load()) g_state->request_prompt("Say exactly this, and nothing else: \"" + say + "\"");
+        else g_state->set_balloon_text(say, 5000);
+    }
+    if (const std::string ask = text("ask"); !ask.empty()) {
+        if (!g_state->voice_enabled.load()) done = false;
+        else g_state->request_prompt(ask);
+    }
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "listen"))) {
+        g_state->listen_request.store(true);
+        g_state->screen_wake.store(true);
+    }
+    cJSON_Delete(root);
+    return done ? ok(req) : bad(req, "the robot is busy, or the assistant is off");
+}
+
 // The tier's token (else CONFIG_STACKCHAN_REMOTE_TOKEN), empty = open.
 std::string_view token()
 {
@@ -669,6 +757,7 @@ void register_routes(httpd_handle_t server)
         {"status", HTTP_GET, h_status},      {"diag", HTTP_GET, h_diag},
         {"bluetooth", HTTP_POST, h_bluetooth}, {"tool", HTTP_POST, h_tool},
         {"screenshot.bmp", HTTP_GET, h_screenshot}, {"log", HTTP_GET, h_log},
+        {"robot", HTTP_GET, h_robot_get},    {"robot", HTTP_POST, h_robot_post},
     };
     // httpd keeps the uri pointer: the full paths live here for good.
     static std::deque<std::string> uris;

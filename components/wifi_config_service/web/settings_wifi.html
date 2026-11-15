@@ -88,7 +88,15 @@
   .led-mode-btns button.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
   input[type=color] { width: 100%; height: 44px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; background: var(--field); }
   input[type=range] { width: 100%; accent-color: var(--accent); min-height: 32px; }
-  #nfc-section [hidden] { display: none; } /* label / .row set a display of their own */
+  #nfc-section [hidden], #rc-section [hidden] { display: none; } /* label / .row set a display of their own */
+  .rc-screen { display: block; width: 100%; max-width: 400px; aspect-ratio: 4 / 3; margin: 0.5rem auto 0; background: #000;
+               border: 1px solid var(--border); border-radius: 8px; touch-action: none; user-select: none; -webkit-user-drag: none; cursor: pointer; }
+  .rc-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-top: 0.5rem; max-width: 300px; }
+  .rc-pad button { min-width: 0; padding: 0.5rem 0.25rem; }
+  .rc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-top: 0.5rem; }
+  .rc-grid button { min-width: 0; padding: 0.5rem 0.25rem; }
+  .rc-grid button.active { border-color: var(--accent); background: var(--accent-soft); }
+  #rc-section h3 { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
   .nfc-will { margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--field); border: 1px solid var(--border); border-radius: 6px; }
   .nfc-will ol { margin: 0.25rem 0 0 1.25rem; }
   .nfc-will li { padding: 0.15rem 0; }
@@ -212,6 +220,91 @@
     <button type="button" id="btn-mcp-token-clear">Clear</button>
   </div>
   <p class="hint">When set, enables the <code>/mcp/*</code> API (Claude Code Channel). When empty, <code>/mcp/*</code> returns 404 (applies after a restart).</p>
+
+  <details class="section" id="rc-section" hidden open>
+    <summary>Remote Control</summary>
+
+    <div id="rc-token-area" hidden>
+      <label for="rc-token">Remote token</label>
+      <input type="password" id="rc-token" autocomplete="off" placeholder="the robot's remote token">
+      <p class="hint">This robot asks for its remote token (CONFIG_STACKCHAN_REMOTE_TOKEN). It's kept in this browser only.</p>
+      <div class="row"><button type="button" id="rc-token-save">Unlock</button></div>
+    </div>
+
+    <div id="rc-body" hidden>
+      <p class="hint" id="rc-state">Connecting...</p>
+      <img class="rc-screen" id="rc-screen" alt="The robot's screen" draggable="false">
+      <p class="hint">The robot's screen. Tap or swipe on it here as you would on the robot.</p>
+      <div class="row">
+        <button type="button" id="rc-go-face">Face</button>
+        <button type="button" id="rc-go-apps">Apps</button>
+        <label class="toggle-label" style="margin-top:0"><input type="checkbox" id="rc-live" checked> Live picture</label>
+      </div>
+
+      <h3>Voice</h3>
+      <label class="toggle-label"><input type="checkbox" id="rc-ai"> AI assistant (off: it doesn't listen or answer)</label>
+      <label class="toggle-label"><input type="checkbox" id="rc-speak"> Speak replies (off: text on its screen only)</label>
+      <label class="toggle-label"><input type="checkbox" id="rc-always"> Always listening (off: pat its head to talk)</label>
+      <div class="row"><button type="button" id="rc-listen">Listen now</button></div>
+      <label for="rc-text">Make it talk</label>
+      <input type="text" id="rc-text" maxlength="200" placeholder="Hello there!">
+      <div class="row">
+        <button type="button" id="rc-say">Say this</button>
+        <button type="button" id="rc-ask">Ask it this</button>
+      </div>
+      <label for="rc-voice-vol">Voice volume: <span id="rc-voice-pct">—</span></label>
+      <input type="range" id="rc-voice-vol" min="0" max="100" step="5">
+
+      <h3>Movement</h3>
+      <label for="rc-head-mode">Head</label>
+      <select id="rc-head-mode">
+        <option value="locked">Locked (moves only when told)</option>
+        <option value="random">Random (looks around)</option>
+        <option value="off">Off (motors off)</option>
+      </select>
+      <div class="rc-pad">
+        <span></span><button type="button" data-look="up">Up</button><span></span>
+        <button type="button" data-look="left">Left</button><button type="button" data-look="center">Centre</button><button type="button" data-look="right">Right</button>
+        <span></span><button type="button" data-look="down">Down</button><span></span>
+      </div>
+      <label for="rc-yaw">Turn: <span id="rc-yaw-deg">—</span></label>
+      <input type="range" id="rc-yaw" step="1">
+      <label for="rc-pitch">Tilt: <span id="rc-pitch-deg">—</span></label>
+      <input type="range" id="rc-pitch" step="1">
+      <div class="row">
+        <button type="button" id="rc-dance">Dance</button>
+        <button type="button" id="rc-wave">Wave &amp; greet</button>
+      </div>
+
+      <h3>Face</h3>
+      <div class="rc-grid" id="rc-faces"></div>
+
+      <div id="rc-media" hidden>
+        <h3>Music and video</h3>
+        <p class="hint" id="rc-media-now">Nothing playing</p>
+        <div class="rc-grid" style="grid-template-columns: repeat(4, 1fr)">
+          <button type="button" data-media="prev">Prev</button>
+          <button type="button" data-media="pause" id="rc-media-pause">Pause</button>
+          <button type="button" data-media="next">Next</button>
+          <button type="button" data-media="stop">Stop</button>
+        </div>
+        <label for="rc-media-vol">Volume: <span id="rc-media-pct">—</span></label>
+        <input type="range" id="rc-media-vol" min="0" max="100" step="5">
+        <div id="rc-media-play" hidden>
+          <label for="rc-media-pick">Play from the SD card</label>
+          <select id="rc-media-pick"></select>
+          <input type="text" id="rc-media-find" maxlength="60" placeholder="a song, album, artist or video name" hidden style="margin-top:0.5rem">
+          <div class="row"><button type="button" id="rc-media-go" class="primary">Play</button></div>
+        </div>
+      </div>
+
+      <h3>Screen and apps</h3>
+      <label for="rc-bright">Screen brightness: <span id="rc-bright-pct">—</span></label>
+      <input type="range" id="rc-bright" min="5" max="100" step="5">
+      <label>Open an app on the robot</label>
+      <div class="rc-grid" id="rc-apps"></div>
+    </div>
+  </details>
 
   <details class="section" id="jtts-section">
     <summary>Idle Babble Voice (jtts)</summary>
@@ -934,7 +1027,7 @@ refresh();
 // ---- NFC cards ---------------------------------------------------------------
 // The remote API's /api/<tier>/nfc (stackchan_nfc/nfc_remote.hpp). The section
 // stays hidden on a firmware without it.
-const nfc = { base: null, info: null, steps: [], editId: 0, poll: null, token: '' };
+const nfc = { base: null, root: null, info: null, steps: [], editId: 0, poll: null, token: '' };
 const NFC_FACES = ['Neutral', 'Happy', 'Sad', 'Angry', 'Doubt', 'Sleepy'];
 const NFC_COLOUR_FX = ['solid', 'breathe', 'wave', 'chase', 'sparkle'];
 
@@ -1246,8 +1339,10 @@ async function nfcInit() {
   nfc.base = '';
   let tier;
   try { tier = await fetchJSON('/api/tier'); } catch { return; } // an older firmware
-  nfc.base = `/api/${tier.tier}/nfc`;
+  nfc.root = `/api/${tier.tier}/`;
+  nfc.base = nfc.root + 'nfc';
   nfc.token = nfcStored();
+  rcInit();
   $('nfc-section').hidden = false;
   $('nfc-kind').addEventListener('change', nfcFields);
   $('nfc-add').addEventListener('click', () => {
@@ -1279,9 +1374,206 @@ async function nfcInit() {
   $('nfc-new').addEventListener('click', nfcNew);
   $('nfc-token-save').addEventListener('click', () => {
     nfc.token = nfcStored($('nfc-token').value.trim());
-    nfcOpen();
+    nfcOpen(); rcOpen();
   });
   nfcOpen();
+}
+
+// ---- Remote control ------------------------------------------------------------
+// The robot from the browser: its screen (tap / swipe), voice, head, face,
+// media, brightness and apps, over the tier's remote API (stackchan_app/remote.hpp).
+const rc = { timer: null, busy: false, shotUrl: null, info: null, down: null, mediaLists: false };
+
+async function rcCall(suffix, method, body, blob) {
+  const headers = {};
+  if (nfc.token) headers['Authorization'] = 'Bearer ' + nfc.token;
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(nfc.root + suffix, { method: method || 'GET', headers, cache: 'no-store', body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { const e = new Error('token'); e.token = true; throw e; }
+  if (blob) { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }
+  let j = null;
+  try { j = await r.json(); } catch { /* not JSON */ }
+  if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+
+// Do something on the robot, say so in the log, and show the result soon.
+async function rcDo(note, suffix, body) {
+  try {
+    const j = await rcCall(suffix, 'POST', body);
+    if (note) log(note, 'ok');
+    setTimeout(rcPoll, 350);
+    return j;
+  } catch (e) {
+    if (e.token) rcAskToken();
+    else log('Remote control: ' + e.message, 'err');
+    return null;
+  }
+}
+
+function rcAskToken() {
+  $('rc-token-area').hidden = false;
+  $('rc-body').hidden = true;
+}
+
+// A control the user is using right now keeps its value.
+function rcSet(id, value) {
+  const el = $(id);
+  if (document.activeElement === el) return;
+  if (el.type === 'checkbox') el.checked = !!value; else el.value = value;
+}
+
+function rcShow(j) {
+  rc.info = j;
+  const h = j.head || {};
+  $('rc-state').textContent = `Assistant: ${j.assistant || '—'} · Head: ${h.mode || '—'}` +
+    (h.paused_for_audio ? ' (waiting for the sound to finish)' : '') + (j.screen_asleep ? ' · Screen asleep' : '');
+  rcSet('rc-ai', j.ai); rcSet('rc-speak', j.speak); rcSet('rc-always', j.listen_always);
+  rcSet('rc-voice-vol', j.voice_volume); $('rc-voice-pct').textContent = j.voice_volume + '%';
+  rcSet('rc-bright', j.brightness); $('rc-bright-pct').textContent = j.brightness + '%';
+  rcSet('rc-head-mode', (h.mode || 'Locked').toLowerCase());
+  for (const [id, lo, hi, v] of [['rc-yaw', h.yaw_min, h.yaw_max, h.yaw], ['rc-pitch', h.pitch_min, h.pitch_max, h.pitch]]) {
+    $(id).min = lo; $(id).max = hi; rcSet(id, v);
+    $(id + '-deg').textContent = v + '°';
+  }
+  document.querySelectorAll('#rc-faces button').forEach(b => b.classList.toggle('active', parseInt(b.dataset.face) === j.face));
+  const apps = $('rc-apps');
+  if (!apps.childElementCount) {
+    (j.apps || []).forEach(a => {
+      const b = nfcEl('button', { type: 'button', textContent: a.label });
+      b.addEventListener('click', () => rcDo('Opened ' + a.label, 'open', { app: a.id }));
+      apps.appendChild(b);
+    });
+  }
+  const m = j.media;
+  $('rc-media').hidden = !m;
+  if (m) {
+    const idle = m.state === 'idle';
+    const t = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    $('rc-media-now').textContent = idle ? 'Nothing playing'
+      : `${nfcCap(m.state)}: ${m.title || '—'}${m.artist ? ' · ' + m.artist : ''}` + (m.duration_ms ? ` (${t(m.position_ms)} / ${t(m.duration_ms)})` : '') + (m.error ? ' — ' + m.error : '');
+    $('rc-media-pause').textContent = m.state === 'paused' ? 'Resume' : 'Pause';
+    const pct = Math.round(m.volume * 100 / 255);
+    rcSet('rc-media-vol', pct); $('rc-media-pct').textContent = pct + '%';
+  }
+}
+
+// The SD card's music and videos (from the NFC route's lists, when the firmware has it).
+function rcMediaLists() {
+  const i = nfc.info;
+  if (rc.mediaLists || !i || !i.music) return;
+  rc.mediaLists = true;
+  const sel = $('rc-media-pick');
+  const add = (value, text) => sel.appendChild(nfcEl('option', { value, textContent: text }));
+  add('*', 'All the music, shuffled');
+  (i.music || []).forEach(m => add('m' + m.ref, 'Music: ' + m.name));
+  (i.videos || []).forEach(v => add('v' + v.ref, 'Video: ' + v.name.replace(/\.avi$/i, '')));
+  add('?', 'Something else: find it by name');
+  sel.addEventListener('change', () => { $('rc-media-find').hidden = sel.value !== '?'; });
+  $('rc-media-play').hidden = false;
+}
+
+async function rcPoll() {
+  if (rc.busy || !nfc.root || !$('rc-section').open || $('rc-body').hidden || document.hidden) return;
+  rc.busy = true;
+  try {
+    rcShow(await rcCall('robot'));
+    rcMediaLists();
+    if ($('rc-live').checked) {
+      const b = await rcCall('screenshot.bmp', 'GET', null, true);
+      const url = URL.createObjectURL(b);
+      $('rc-screen').src = url;
+      if (rc.shotUrl) URL.revokeObjectURL(rc.shotUrl);
+      rc.shotUrl = url;
+    }
+  } catch (e) {
+    if (e.token) rcAskToken();
+    else $('rc-state').textContent = 'The robot is not answering (' + e.message + ')';
+  }
+  rc.busy = false;
+}
+
+async function rcOpen() {
+  try {
+    rcShow(await rcCall('robot'));
+    $('rc-token-area').hidden = true;
+    $('rc-body').hidden = false;
+    if (!rc.timer) rc.timer = setInterval(rcPoll, 2000);
+    rcPoll();
+  } catch (e) {
+    if (e.token) rcAskToken();
+    else $('rc-section').hidden = true; // an older firmware
+  }
+}
+
+function rcInit() {
+  $('rc-section').hidden = false;
+  NFC_FACES.forEach((f, n) => {
+    const b = nfcEl('button', { type: 'button', textContent: f });
+    b.dataset.face = n;
+    b.addEventListener('click', () => rcDo('Face: ' + f, 'robot', { face: n }));
+    $('rc-faces').appendChild(b);
+  });
+  // The screen: where the finger came down and went up, in the robot's 320 x 240.
+  const img = $('rc-screen');
+  const at = e => { const r = img.getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) * 320 / r.width), y: Math.round((e.clientY - r.top) * 240 / r.height) }; };
+  img.addEventListener('pointerdown', e => { rc.down = at(e); img.setPointerCapture(e.pointerId); e.preventDefault(); });
+  img.addEventListener('pointerup', e => {
+    if (!rc.down) return;
+    const a = rc.down, b = at(e);
+    rc.down = null;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if (Math.abs(dx) < 14 && Math.abs(dy) < 14) rcDo('', 'tap', { x: a.x, y: a.y });
+    else rcDo('', 'swipe', { x: a.x, y: a.y, dx, dy });
+  });
+  img.addEventListener('pointercancel', () => { rc.down = null; });
+  $('rc-go-face').addEventListener('click', () => rcDo('Back to the face', 'open', { app: 'face' }));
+  $('rc-go-apps').addEventListener('click', () => rcDo('Opened the apps', 'open', { app: 'launcher' }));
+  $('rc-live').addEventListener('change', rcPoll);
+  for (const [id, key, name] of [['rc-ai', 'ai', 'AI assistant'], ['rc-speak', 'speak', 'Speak replies'], ['rc-always', 'listen_always', 'Always listening']]) {
+    $(id).addEventListener('change', e => { e.target.blur(); rcDo(`${name}: ${e.target.checked ? 'on' : 'off'}`, 'robot', { [key]: e.target.checked }); });
+  }
+  $('rc-listen').addEventListener('click', () => rcDo('Listening', 'robot', { listen: true }));
+  const talk = key => () => {
+    const t = $('rc-text').value.trim();
+    if (!t) { log('Remote control: type something first', 'err'); $('rc-text').focus(); return; }
+    rcDo((key === 'say' ? 'Saying: ' : 'Asking: ') + t, 'robot', { [key]: t });
+  };
+  $('rc-say').addEventListener('click', talk('say'));
+  $('rc-ask').addEventListener('click', talk('ask'));
+  const level = (id, pctId, send) => {
+    $(id).addEventListener('input', e => { $(pctId).textContent = e.target.value + (id === 'rc-yaw' || id === 'rc-pitch' ? '°' : '%'); });
+    $(id).addEventListener('change', e => { const v = parseInt(e.target.value); e.target.blur(); send(v); });
+  };
+  level('rc-voice-vol', 'rc-voice-pct', v => rcDo(`Voice volume ${v}%`, 'robot', { voice_volume: v }));
+  level('rc-bright', 'rc-bright-pct', v => rcDo(`Brightness ${v}%`, 'robot', { brightness: v }));
+  level('rc-media-vol', 'rc-media-pct', v => rcDo(`Media volume ${v}%`, 'control', { action: 'volume', value: Math.round(v * 255 / 100) }));
+  const moved = async (note, body) => { const j = await rcDo(note, 'head', body); if (j && j.ok === false) log("The head didn't move (is it Off?)", 'err'); };
+  level('rc-yaw', 'rc-yaw-deg', v => moved(`Head turned to ${v}°`, { yaw: v }));
+  level('rc-pitch', 'rc-pitch-deg', v => moved(`Head tilted to ${v}°`, { pitch: v }));
+  $('rc-head-mode').addEventListener('change', e => { const v = e.target.value; e.target.blur(); rcDo('Head: ' + v, 'head', { mode: v }); });
+  document.querySelectorAll('.rc-pad button').forEach(b => b.addEventListener('click', () => moved('Head: ' + b.textContent.toLowerCase(), { preset: b.dataset.look })));
+  $('rc-dance').addEventListener('click', () => rcDo('Dancing', 'robot', { gesture: 'dance' }));
+  $('rc-wave').addEventListener('click', () => rcDo('Waving', 'robot', { gesture: 'wave' }));
+  document.querySelectorAll('#rc-media button[data-media]').forEach(b => b.addEventListener('click', () => rcDo('Media: ' + b.textContent.toLowerCase(), 'control', { action: b.dataset.media })));
+  $('rc-media-go').addEventListener('click', () => {
+    const v = $('rc-media-pick').value;
+    let action;
+    if (v === '*') action = { a: 'shuffle' };
+    else if (v === '?') {
+      const q = $('rc-media-find').value.trim();
+      if (!q) { log('Remote control: type a name to look for', 'err'); $('rc-media-find').focus(); return; }
+      action = { a: 'play', q };
+    } else action = { a: 'play', r: v.slice(1) };
+    rcDo('Playing', 'nfc', { op: 'try', action });
+  });
+  $('rc-token-save').addEventListener('click', () => {
+    nfc.token = nfcStored($('rc-token').value.trim());
+    rcOpen(); nfcOpen();
+  });
+  $('rc-section').addEventListener('toggle', rcPoll);
+  document.addEventListener('visibilitychange', rcPoll);
+  rcOpen();
 }
 </script>
 </body>
