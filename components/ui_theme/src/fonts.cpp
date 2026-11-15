@@ -9,7 +9,7 @@
 // CLAUDE.md): DejaVu Sans (Aqua), DejaVu Sans Condensed + Fira Sans Bold
 // (Luna), unscii-16 (Terminal). Static data in flash; no RAM.
 extern "C" {
-extern const lv_font_t ui_aqua_15, ui_aqua_13, ui_aqua_b15, ui_aqua_b13, ui_aqua_b26, ui_luna_13, ui_luna_15, ui_luna_b13, ui_luna_b24, ui_luna_title, ui_term_16, ui_term_32, ui_aqua_clock, ui_luna_clock;
+extern const lv_font_t ui_aqua_15, ui_aqua_13, ui_aqua_b15, ui_aqua_b13, ui_aqua_b26, ui_luna_13, ui_luna_15, ui_luna_b13, ui_luna_b24, ui_luna_title, ui_term_16, ui_term_32, ui_aqua_clock, ui_luna_clock, ui_word_44, ui_term_48;
 }
 
 namespace stackchan::ui::detail {
@@ -30,6 +30,8 @@ const lgfx::LVGLfont kFonts[] = {
     lgfx::LVGLfont(&ui_term_32),
     lgfx::LVGLfont(&ui_aqua_clock),
     lgfx::LVGLfont(&ui_luna_clock),
+    lgfx::LVGLfont(&ui_word_44),
+    lgfx::LVGLfont(&ui_term_48),
 };
 } // namespace
 
@@ -47,5 +49,7 @@ const lgfx::IFont* const kTerm16 = &kFonts[10];
 const lgfx::IFont* const kTerm32 = &kFonts[11];
 const lgfx::IFont* const kAquaClock = &kFonts[12];
 const lgfx::IFont* const kLunaClock = &kFonts[13];
+const lgfx::IFont* const kWord44 = &kFonts[14];
+const lgfx::IFont* const kTerm48 = &kFonts[15];
 
 } // namespace stackchan::ui::detail

@@ -142,6 +142,10 @@ public:
     }
 
     const lgfx::IFont* font(Font f) const override { return f == Font::Number ? kTerm32 : kTerm16; }
+    void player_word(Canvas& cv, Rect r, const std::string& word, Rgb ink) const override
+    {
+        draw_word(cv, r, word, ink, {kTerm48, kTerm32, kTerm16});
+    }
 
     STACKCHAN_APP_OVERRIDES(term)
     void glyph(Canvas& cv, Glyph g, int x, int y, int size, Rgb c, Rgb) const override { term::glyph(cv, g, x, y, size, c); }

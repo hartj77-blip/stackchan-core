@@ -256,9 +256,14 @@ struct PlayerView {
     int volume = 0; // 0..100
     const std::uint8_t* cover = nullptr; // JPEG, kPlayerCover square, or none yet
     std::size_t cover_len = 0;
+    // A read-along book: the word being spoken, big, where the cover and
+    // title go (the header names the book). Empty word = between words.
+    bool word_mode = false;
+    std::string word;
 };
 struct PlayerHits {
     Rect back, more, close, cover;
+    Rect word;            // word_mode: the word's area (tap: the normal player)
     Rect details;         // the track's details (w = 0: not shown, e.g. over a film)
     Rect seek;            // the drag band
     int bar_x = 0, bar_w = 1; // the bar inside it: x maps to time
@@ -388,6 +393,9 @@ public:
     // A short notice in a box over whatever is there ("Saving...").
     virtual void notice(Canvas& cv, const char* text) const;
     virtual void player(Canvas& cv, const PlayerView& v, PlayerHits& hits) const;
+    // The read-along word centred in r, as big as fits (a long one gets a
+    // smaller font, then breaks at a hyphen). The players call it.
+    virtual void player_word(Canvas& cv, Rect r, const std::string& word, Rgb ink) const;
     virtual void clock(Canvas& cv, const ClockView& v, ClockHits& hits) const;
     virtual void camera(Canvas& cv, const CameraView& v, CameraHits& hits) const;
     virtual void gallery(Canvas& cv, const GalleryView& v, GalleryHits& hits) const;

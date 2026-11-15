@@ -317,10 +317,21 @@ public:
             return true;
         }
 
+        // A read-along book: the spoken word, redrawn the moment it changes.
+        // It stays up through the short pause between sentences.
+        const bool words = word_mode(st);
+        if (words) {
+            std::string w = media::current_subtitle(kWordHoldMs);
+            if (w != word_) {
+                word_ = std::move(w);
+                dirty = true;
+            }
+        }
         // Audio (or an error): a static page, refreshed twice a second.
         if (!dirty && now - last_status_ms_ < 500) return false;
         last_status_ms_ = now;
-        const auto* cover = st.ref.empty() ? nullptr : media::cover(st.ref, kCover, [this] { mark_dirty(); });
+        const auto* cover =
+            st.ref.empty() || words ? nullptr : media::cover(st.ref, kCover, [this] { mark_dirty(); });
         ui::PlayerView v = view(st, false);
         if (cover != nullptr) {
             v.cover = cover->data();
@@ -367,6 +378,18 @@ public:
         }
         if (h.details.w > 0 && h.details.hit(x, y)) {
             set_view(View::Details);
+            return;
+        }
+        // A read-along book: the word <-> the cover and title (for the rest
+        // of this session).
+        if (word_mode(st) && h.word.w > 0 && h.word.hit(x, y)) {
+            words_off_ = true;
+            mark_dirty();
+            return;
+        }
+        if (st.readalong && words_off_ && h.cover.w > 0 && h.cover.hit(x, y)) {
+            words_off_ = false;
+            mark_dirty();
             return;
         }
         if (!st.video && st.state != media::State::Error && h.cover.w > 0 && h.cover.hit(x, y)) {
@@ -1047,7 +1070,21 @@ private:
         }
         v.volume = level_notch(false) * 100 / kSteps;
         v.favorite = st.meta.favorite;
+        if (!over_video && word_mode(st)) {
+            v.word_mode = true;
+            v.header = st.title; // the book (the queue is just it)
+            if (st.state == media::State::Playing) v.info.clear();
+            // Never a blank middle while the stream starts or after a seek.
+            v.word = word_.empty() && st.state != media::State::Playing ? std::string{"..."} : word_;
+        }
         return v;
+    }
+
+    // The read-along view: the book's words one at a time (a tap on the word
+    // shows the normal player instead).
+    bool word_mode(const media::Status& st) const
+    {
+        return st.readalong && !words_off_ && !st.video && st.state != media::State::Error;
     }
 
     std::vector<std::uint8_t> frame_;
@@ -1074,6 +1111,9 @@ private:
     bool clear_ = true;
     int vx_ = 0, vy_ = 0;
     std::string sub_was_;
+    std::string word_;          // the read-along word on screen
+    bool words_off_ = false;    // tapped away from the word view (kept until reboot)
+    static constexpr std::uint32_t kWordHoldMs = 1500;
     std::uint32_t last_head_ms_ = 0;
     const char* toast_ = "";
     std::uint32_t toast_until_ = 0;

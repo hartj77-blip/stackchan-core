@@ -206,7 +206,18 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits)
     constexpr int kCover = kPlayerCover, kCoverX = 9, kCoverY = kBarH + 9, kTextX = kCoverX + kCover + 11;
     constexpr int kBar = 140; // the transport bar starts here
     hits = {};
-    if (!v.video) {
+    if (v.word_mode) {
+        // A read-along book: the word big on the visualisation, the book above.
+        static const Stop kVis[] = {{0, hex(0x000000)}, {0.7f, hex(0x071433)}, {1, hex(0x0D2152)}};
+        vgrad(cv, 0, kBarH, kW, kBar - kBarH, kVis, 3);
+        const bool note = !v.info.empty(); // Paused / Loading in place of the book
+        const Rgb ic = v.info_level == Level::Crit ? hex(0xFF7A66) : note ? hex(0xFFC24A) : hex(0x7A8BB0);
+        cv.setFont(kLuna13);
+        put(cv, kLuna13, ellipsize(cv, note ? v.info : v.header, kW - 20).c_str(), kW / 2, kBarH + 12, ic,
+            lgfx::textdatum_t::middle_center);
+        s.player_word(cv, Rect{8, kBarH + 22, kW - 16, kBar - kBarH - 28}, v.word, kWhite);
+        hits.word = {0, kBarH, kW, kBar - kBarH};
+    } else if (!v.video) {
         static const Stop kVis[] = {{0, hex(0x000000)}, {0.7f, hex(0x071433)}, {1, hex(0x0D2152)}};
         vgrad(cv, 0, kBarH, kW, kBar - kBarH, kVis, 3);
         cv.drawRect(kCoverX - 1, kCoverY - 1, kCover + 2, kCover + 2, c565(cv, hex(0x5A6E94)));
@@ -252,7 +263,7 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits)
     hits.back = v.has_back ? s.back_hit() : Rect{};
     hits.more = s.action_hit();
     hits.close = s.close_hit();
-    hits.cover = v.video ? Rect{} : Rect{kCoverX - 4, kCoverY - 4, kCover + 8, kCover + 8};
+    hits.cover = v.video || v.word_mode ? Rect{} : Rect{kCoverX - 4, kCoverY - 4, kCover + 8, kCover + 8};
     hits.panel_y = kBar;
 
     // The transport bar: seek slider along its top, then the orbs.

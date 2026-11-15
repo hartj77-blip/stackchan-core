@@ -36,4 +36,7 @@ gen ui_term_32 unscii-16.ttf 32 1 "0x20-0x7E,0xB0,0x25A0,0x25B6,0x25C0,0x2016,0x
 # Clock digits (time and AM / PM only).
 gen ui_aqua_clock DejaVuSans.ttf 64 4 "$CLK"
 gen ui_luna_clock DejaVuSansCondensed-Bold.ttf 44 4 "$CLK"
+# The read-along player's one big word (condensed: long words still fit).
+gen ui_word_44 DejaVuSansCondensed-Bold.ttf 44 4 "0x20-0x7E"
+gen ui_term_48 unscii-16.ttf 48 1 "0x20-0x7E"
 ls -la "$OUT"

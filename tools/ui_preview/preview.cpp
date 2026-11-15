@@ -250,6 +250,27 @@ int main(int argc, char** argv)
         });
         shot("07_player_scrub", [&] { player(false, true, false); });
         shot("08_player_video", [&] { player(false, false, true); });
+        // A read-along book: one spoken word at a time (Roombot's hub).
+        auto words = [&](const char* word, bool paused) {
+            ui::PlayerView v;
+            v.word_mode = true;
+            v.word = word;
+            v.header = "The Brothers Karamazov";
+            v.info = paused ? "Paused" : "";
+            v.info_level = paused ? ui::Level::Warn : ui::Level::Ok;
+            v.pos_ms = 5025000;
+            v.dur_ms = 129600000;
+            v.controls[0] = ui::Glyph::Back15;
+            v.controls[1] = paused ? ui::Glyph::Play : ui::Glyph::Pause;
+            v.controls[2] = ui::Glyph::Forward;
+            v.volume = 70;
+            v.has_back = true;
+            ui::PlayerHits h;
+            s.player(cv, v, h);
+        };
+        shot("36_player_word", [&] { words("statue", false); });
+        shot("37_player_word_long", [&] { words("\"Tut-tut-tut-sanctimoniousness", false); });
+        shot("38_player_word_paused", [&] { words("Karamazov,", true); });
         auto clock = [&](bool analog, bool night, bool ambient) {
             ui::ClockView v;
             v.t = sample_time(night ? 23 : 16, 54);

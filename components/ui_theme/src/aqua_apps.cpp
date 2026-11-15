@@ -294,7 +294,7 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits, bo
     gel(cv, kW - 50 - 58, 4, 52, nullptr, false, g);
     s.glyph(cv, Glyph::More, kW - 50 - 32, 16, 14, hex(0x202020));
     hits.more = {kW - 50 - 62, 0, 58, 44};
-    if (!v.video) { // the track's details, beside "..."
+    if (!v.video && !v.word_mode) { // the track's details, beside "..."
         gel(cv, kW - 50 - 58 - 58, 4, 52, nullptr, false, g);
         s.glyph(cv, Glyph::Info, kW - 50 - 58 - 32, 16, 13, hex(0x202020), hex(0xE8E8E8));
         hits.details = {kW - 50 - 62 - 58, 0, 58, 44};
@@ -307,7 +307,40 @@ void player(const Skin& s, Canvas& cv, const PlayerView& v, PlayerHits& hits, bo
         put(cv, kAquaB13, ellipsize(cv, v.title, kW - 128 - left).c_str(), left, 16, kText);
     }
 
-    if (!v.video) {
+    if (v.word_mode) {
+        // A read-along book: the LCD across the window, the word big on it.
+        const Rect l{8, 34, kW - 16, 92};
+        lcd(cv, l);
+        const int cx = l.x + l.w / 2, tw = l.w - 16;
+        const bool note = !v.info.empty(); // Paused / Loading in place of the book
+        const Rgb ic = v.info_level == Level::Crit ? hex(0xB3261E) : note ? hex(0x9A5A00) : lcd_dim;
+        cv.setFont(kAqua13);
+        put(cv, kAqua13, ellipsize(cv, note ? v.info : v.header, tw).c_str(), cx, l.y + 11, ic,
+            lgfx::textdatum_t::middle_center);
+        s.player_word(cv, Rect{l.x + 6, l.y + 20, l.w - 12, 48}, v.word, lcd_ink);
+        // Books run for hours: the bar makes room for "1:23:45" / "-34:36:15".
+        const std::string at = fmt_time(v.pos_ms);
+        const std::string left = v.dur_ms ? "-" + fmt_time(v.dur_ms - std::min(v.pos_ms, v.dur_ms)) : "--:--";
+        cv.setFont(kAqua13);
+        const int lw = std::max(cv.textWidth(at.c_str()), cv.textWidth(left.c_str()));
+        const int by = l.y + 80, bx = l.x + 14 + lw, bw = l.w - 2 * (14 + lw);
+        put(cv, kAqua13, at.c_str(), bx - 6, by, lcd_ink, lgfx::textdatum_t::middle_right);
+        put(cv, kAqua13, left.c_str(), bx + bw + 6, by, lcd_ink);
+        lcd_bar(cv, bx, by, bw, v.pos_ms, v.dur_ms, v.scrubbing);
+        hits.word = {0, 30, kW, by - 22 - 30};
+        hits.seek = {l.x, by - 22, l.w, 40};
+        hits.bar_x = bx;
+        hits.bar_w = bw;
+        hits.panel_y = 0;
+        if (v.scrubbing) {
+            const std::string t = fmt_time(v.pos_ms);
+            cv.setFont(kAquaB15);
+            const int knob = bx + int(std::uint64_t(std::min(v.pos_ms, v.dur_ms)) * bw / std::max<std::uint32_t>(1, v.dur_ms));
+            const int w = cv.textWidth(t.c_str()) + 22, x = std::clamp(knob - w / 2, 4, kW - 4 - w);
+            lcd(cv, Rect{x, by + 12, w, 26});
+            put(cv, kAquaB15, t.c_str(), x + w / 2, by + 25, lcd_ink, lgfx::textdatum_t::middle_center);
+        }
+    } else if (!v.video) {
         // The cover in a well, the LCD beside it.
         constexpr int kCx = 9, kCy = 35, kC = kPlayerCover;
         cv.drawRect(kCx - 1, kCy - 1, kC + 2, kC + 2, c565(cv, hex(0x6A6A6A)));
