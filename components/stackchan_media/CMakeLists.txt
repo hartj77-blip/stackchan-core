@@ -8,6 +8,7 @@ idf_component_register(
         "media_remote.cpp"
         "media_tools.cpp"
         "player_screen.cpp"
+        "sd_avi.cpp"
         "sd_browser.cpp"
         "sd_m4a.cpp"
         "sd_music.cpp"

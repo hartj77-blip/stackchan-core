@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 #include "sd_tags.hpp"
+#include "sd_avi.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -591,6 +592,7 @@ Format format_of(const std::string& path)
     if (ends_with(path, ".flac")) return Format::Flac;
     if (ends_with(path, ".wav")) return Format::Wav;
     if (ends_with(path, ".ogg") || ends_with(path, ".oga") || ends_with(path, ".opus")) return Format::Ogg;
+    if (ends_with(path, ".avi")) return Format::Avi;
     return Format::Unknown;
 }
 
@@ -608,6 +610,7 @@ const char* codec_name(Format f)
     case Format::Flac: return "FLAC";
     case Format::Wav: return "WAV";
     case Format::Ogg: return "Ogg";
+    case Format::Avi: return "Video (MJPEG)";
     case Format::Unknown: break;
     }
     return "";
@@ -641,6 +644,19 @@ bool probe(std::FILE* f, const std::string& path, Probe& out)
         ok = ogg(f, out);
         if (out.opus) out.bits = 16;
         break;
+    case Format::Avi: {
+        avi::Index ix;
+        ok = avi::read_index(f, out.file_size, ix);
+        out.duration_ms = ix.duration_ms;
+        out.rate = ix.rate;
+        out.channels = ix.channels;
+        out.bits = ix.bits;
+        out.block_align = ix.block_align;
+        if (ix.duration_ms > 0) {
+            out.kbps = static_cast<std::uint32_t>(static_cast<std::uint64_t>(out.file_size) * 8 / ix.duration_ms);
+        }
+        break;
+    }
     case Format::Unknown: break;
     }
     std::fseek(f, 0, SEEK_SET);

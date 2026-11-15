@@ -41,11 +41,11 @@ std::vector<conv::ToolDefinition> definitions()
 {
     return {
         tool("play_media",
-             "Play music from your microSD card on your speaker: a song, album, artist or folder by name. Albums "
+             "Play music or a video from your microSD card: a song, album, artist, folder or video by name. Albums "
              "and artists are folders and play in order. Say shuffle for a random order; to shuffle everything "
              "give query \"everything\".",
              R"({"type":"object","properties":{)"
-             R"("query":{"type":"string","description":"song, album, artist or folder name, or everything"},)"
+             R"("query":{"type":"string","description":"song, album, artist, folder or video name, or everything"},)"
              R"("shuffle":{"type":"boolean"}},"required":["query"]})"),
         media_tools::control_definition(),
     };
@@ -80,7 +80,7 @@ std::optional<std::string> dispatch(const std::string& name, const std::string& 
             ESP_LOGI(kTag, "play_media '%s' -> %s (%u queued)", query.c_str(), first.c_str(),
                      static_cast<unsigned>(queue.size()));
             after_reply = [queue = std::move(queue)]() mutable {
-                media::play(std::move(queue), 0, -1, false);
+                media::play(std::move(queue), 0, -1, true);
                 media_ui::open_player();
             };
             std::string msg = (shuffle ? "shuffling \"" : "starting \"") + first + "\"";
@@ -100,8 +100,9 @@ void init(SharedState&, const Options& options)
     media::remote_init(); // POST play / control, "media" in status
     if (!options.tools && !options.app) return;
     if (options.tools) {
-        tools::add({.instructions = " You can play music from your microSD card with play_media (albums and artists "
-                                "are folders); media_control pauses, skips and changes the music's volume.",
+        tools::add({.instructions = " You can play music and videos from your microSD card with play_media (albums "
+                                "and artists are folders; videos show on your screen); media_control pauses, "
+                                "skips and changes the volume.",
                 .definitions = definitions,
                 .dispatch = dispatch});
     }
@@ -114,6 +115,8 @@ void init(SharedState&, const Options& options)
                                                    : st == State::Paused ? "Paused"
                                                                          : "Playing"};
                             },
+                            "media"});
+    launcher::register_app({"Videos", "SD card", rgb(200, 80, 110), [] { open_videos(); }, [] { return std::string{}; },
                             "media"});
     launcher::register_place({"player", "Now Playing", "media", [] { media_ui::open_player(); }});
 }

@@ -14,11 +14,11 @@
 // cover and (MP3) the Xing seek table.
 namespace stackchan::app::sd_music::tags {
 
-enum class Format { Unknown, Mp3, Aac, M4a, Flac, Wav, Ogg };
+enum class Format { Unknown, Mp3, Aac, M4a, Flac, Wav, Ogg, Avi };
 
 // By the file name's extension.
 Format format_of(const std::string& path);
-bool is_audio(const std::string& name);
+bool is_audio(const std::string& name); // anything the player plays: a song, or a video (AVI)
 const char* codec_name(Format f);
 
 struct Probe {

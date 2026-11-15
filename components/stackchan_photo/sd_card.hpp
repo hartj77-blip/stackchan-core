@@ -34,6 +34,7 @@ inline constexpr const char* kPhotos = "/sd/photos";
 inline constexpr const char* kStickers = "/sd/photos/sticker packs";
 inline constexpr const char* kTmp = "/sd/tmp";
 inline constexpr const char* kMusic = "/sd/music";
+inline constexpr const char* kVideos = "/sd/videos";
 
 enum class Error {
     NoCard,   // nothing answered (or not FAT)

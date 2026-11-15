@@ -85,7 +85,7 @@ public:
         hdr.title = lv.title.c_str();
         hdr.back = levels_.size() > 1 || screens::has_below(*this);
         hdr.icon = "media";
-        if (!lv.songs_or_folders.empty()) hdr.action = "Shuffle";
+        if (!lv.songs_or_folders.empty() && !videos_locked()) hdr.action = "Shuffle";
         screens::draw_header(cv, hdr);
 
         if (jump_) {
@@ -97,8 +97,9 @@ public:
         if (rows_.empty()) {
             sk.message(cv, !lv.error.empty() ? lv.error.c_str()
                            : lv.loading      ? "Loading..."
-                           : levels_.size() == 1 ? "No songs yet: put them in the music folder on the SD card"
-                                                 : "Empty");
+                           : levels_.size() > 1  ? "Empty"
+                           : videos_locked()     ? "No videos yet: copy them with tools/sd_push.py"
+                                                 : "No songs yet: put them in the music folder on the SD card");
             sk.finish(cv);
             return true;
         }
@@ -152,7 +153,7 @@ public:
             return;
         }
         Level& lv = levels_.back();
-        if (!lv.songs_or_folders.empty() && screens::hit_header_action(x, y)) {
+        if (!lv.songs_or_folders.empty() && !videos_locked() && screens::hit_header_action(x, y)) {
             const std::string path = lv.path;
             lock.unlock();
             start(ref_for(path), true);
@@ -199,7 +200,7 @@ public:
             const std::string src = lv.path, title = lv.title;
             const bool folder = levels_.size() > 1;
             lock.unlock();
-            media::play(std::move(q), 0, -1, false);
+            media::play(std::move(q), 0, -1, true);
             if (folder) media::set_source(ref_for(src), title);
             media_ui::open_player();
             return;
@@ -308,7 +309,8 @@ private:
             break;
         case Kind::PlayAll:
             r.title = "Play all";
-            r.sub = std::to_string(levels_.back().songs) + " song" + (levels_.back().songs == 1 ? "" : "s") +
+            r.sub = std::to_string(levels_.back().songs) + (videos_locked() ? " video" : " song") +
+                    (levels_.back().songs == 1 ? "" : "s") +
                     (levels_.back().songs < levels_.back().songs_or_folders.size() ? " and folders" : "");
             break;
         case Kind::Folder:
@@ -382,6 +384,9 @@ private:
         });
     }
 
+    // The Videos app (rooted at /sd/videos): no Shuffle, "videos" for "songs".
+    bool videos_locked() const { return !levels_.empty() && levels_.front().path == sd::kVideos; }
+
     std::mutex mutex_;
     std::vector<Level> levels_;
     std::vector<Row> rows_; // as last drawn (taps read them)
@@ -397,6 +402,13 @@ void open()
 {
     g_browser.reset();
     g_browser.enter(sd::kMusic, "Music");
+    screens::push(g_browser);
+}
+
+void open_videos()
+{
+    g_browser.reset();
+    g_browser.enter(sd::kVideos, "Videos");
     screens::push(g_browser);
 }
 

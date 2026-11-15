@@ -37,6 +37,7 @@
 
 #include "media_source.hpp"
 #include "player_screen.hpp"
+#include "sd_avi.hpp"
 #include "sd_card.hpp"
 #include "sd_internal.hpp"
 #include "sd_m4a.hpp"
@@ -50,6 +51,7 @@ namespace {
 
 constexpr const char* kTag = "sd-music";
 constexpr std::size_t kReadChunk = 16 * 1024;
+constexpr std::uint32_t kMaxFrameBytes = 96 * 1024; // one video frame; sd_push.py makes them ~6 KB
 // Longer than this: an audiobook / podcast / mix. It resumes where it was
 // left and skips -15 / +30 like spoken word.
 constexpr std::uint32_t kLongMs = 20 * 60 * 1000;
@@ -582,7 +584,8 @@ public:
         return g_covers.get(path_of(ref), screens::kW, screens::kH, std::move(ready));
     }
 
-    media::End play(const std::string& ref, std::int32_t start_ms, bool, media::Sink& sink, std::string& error) override
+    media::End play(const std::string& ref, std::int32_t start_ms, bool video, media::Sink& sink,
+                    std::string& error) override
     {
         const std::string path = path_of(ref);
         if (!card()) {
@@ -631,7 +634,9 @@ public:
 
         media::End end;
         m4a::Index ix;
-        if (p.format == Format::Wav) {
+        if (p.format == Format::Avi) {
+            end = play_avi(f, p, start, video, info, sink, error);
+        } else if (p.format == Format::Wav) {
             end = play_wav(f, p, start, info, sink, error);
         } else if (p.format == Format::M4a && m4a::read_index(f, p.file_size, ix) && ix.aac) {
             end = play_m4a(f, path, ix, start, info, sink, error);
@@ -661,6 +666,60 @@ private:
             if (n == 0) break;
             pcm.push(buf.data(), n, sink);
             left -= static_cast<long>(n);
+        }
+        return media::End::Eof;
+    }
+
+    // A video: an AVI's MJPEG frames to the player as they are, its PCM to
+    // the speaker. The sound's back-pressure paces the reading, so the file
+    // is read a few seconds ahead of what's on screen.
+    media::End play_avi(std::FILE* f, const Probe& p, std::uint32_t start, bool video, media::Info& info,
+                        media::Sink& sink, std::string& error)
+    {
+        avi::Index ix;
+        if (!avi::read_index(f, p.file_size, ix) || !ix.pcm() || ix.width > screens::kW || ix.height > screens::kH) {
+            error = "Copy this video again with tools/sd_push.py (it converts it for the robot)";
+            return media::End::Error;
+        }
+        avi::SeekPoint sp;
+        if (!avi::seek_point(f, ix, start, sp)) return media::End::Eof;
+        const auto pts = static_cast<std::uint32_t>(sp.audio_bytes * 1000 / (static_cast<std::uint64_t>(ix.rate) * ix.block_align));
+        Pcm pcm;
+        pcm.setup(ix.rate, ix.channels, ix.bits, pts, 0);
+        info.rate = pcm.out_rate();
+        info.spoken = false;
+        if (video) {
+            info.video_w = ix.width;
+            info.video_h = ix.height;
+        }
+        sink.info(info, pts);
+        ESP_LOGI(kTag, "video: %s %dx%d, %u frames at %u us, PCM %u Hz %u ch, from frame %u", info.title.c_str(),
+                 ix.width, ix.height, static_cast<unsigned>(ix.frames), static_cast<unsigned>(ix.us_per_frame),
+                 static_cast<unsigned>(ix.rate), static_cast<unsigned>(ix.channels), static_cast<unsigned>(sp.frame));
+
+        avi::Reader rd{f, ix, sp.off};
+        avi::Chunk c;
+        std::vector<std::uint8_t> buf(kReadChunk / ix.block_align * ix.block_align);
+        std::uint32_t frame = sp.frame;
+        while (rd.next(c)) {
+            if (!sink.alive()) return media::End::Aborted;
+            if (c.kind == avi::Chunk::Kind::Video) {
+                const auto at = static_cast<std::uint32_t>(static_cast<std::uint64_t>(frame) * ix.us_per_frame / 1000);
+                ++frame;
+                if (!video || c.size == 0 || c.size > kMaxFrameBytes) continue; // 0 = the last frame again
+                std::vector<std::uint8_t> jpg(c.size);
+                if (!rd.read(jpg.data(), jpg.size())) break;
+                sink.video(at, std::move(jpg));
+            } else if (c.kind == avi::Chunk::Kind::Audio) {
+                std::uint32_t left = c.size;
+                while (left > 0) {
+                    const std::size_t n = std::min<std::size_t>(left, buf.size());
+                    if (!rd.read(buf.data(), n)) return media::End::Eof;
+                    pcm.push(buf.data(), n, sink);
+                    left -= static_cast<std::uint32_t>(n);
+                    if (!sink.alive()) return media::End::Aborted;
+                }
+            }
         }
         return media::End::Eof;
     }
@@ -1073,8 +1132,9 @@ std::vector<media::QueueItem> search(const std::string& query, std::string& titl
     Best best;
     int budget = 4000; // entries looked at, at most
     search_dir(sd::kMusic, q, best, 0, budget);
+    search_dir(sd::kVideos, q, best, 0, budget);
     if (best.score < 0) {
-        why = "nothing on the SD card's music folder matches \"" + query + "\"";
+        why = "nothing in the SD card's music or videos folders matches \"" + query + "\"";
         return {};
     }
     title = best.dir ? base_name(best.path) : stem(base_name(best.path));
@@ -1093,8 +1153,8 @@ bool play(const std::string& ref, bool shuffle, std::string& why)
     if (shuffle) std::shuffle(q.begin(), q.end(), std::mt19937{esp_random()});
     const std::string path = path_of(ref);
     const bool folder = is_dir(path);
-    media::play(std::move(q), 0, -1, false);
-    if (folder && path != sd::kMusic) media::set_source(ref, base_name(path));
+    media::play(std::move(q), 0, -1, true); // true: show a video's picture (songs have none)
+    if (folder && path != sd::kMusic && path != sd::kVideos) media::set_source(ref, base_name(path));
     media_ui::open_player();
     return true;
 }

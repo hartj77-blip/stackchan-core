@@ -111,6 +111,7 @@ tl::expected<void, Error> mount()
     (void)make_dirs(kStickers);
     (void)make_dirs(kTmp);
     (void)make_dirs(kMusic);
+    (void)make_dirs(kVideos);
     clear_dir(kTmp);
     refresh_summary();
     return {};

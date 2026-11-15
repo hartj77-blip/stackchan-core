@@ -12,6 +12,8 @@
 // Music from the microSD card: songs anywhere under /sd/music (MP3, M4A /
 // AAC, FLAC, WAV, Ogg Vorbis / Opus), played on the robot with no PC. Copy
 // them with a card reader, or over Wi-Fi with core tools/sd_push.py.
+// Videos too: an .avi anywhere under /sd/videos (or /sd/music), MJPEG at most
+// 320 x 240 with PCM sound (sd_avi.hpp); sd_push.py converts any video to that.
 //
 // Refs are "sd:" + the path: "sd:/sd/music/Album/01 Song.mp3" (a song) or
 // "sd:/sd/music/Album" (a folder: its songs in order).
@@ -33,7 +35,8 @@ struct Options {
 // media::init and photo::init (the card).
 void init(SharedState& state, const Options& options = {});
 
-void open(); // the browser at /sd/music
+void open();        // the browser at /sd/music
+void open_videos(); // the same at /sd/videos
 
 // A song's or folder's ref, and back.
 std::string ref_for(const std::string& path);
