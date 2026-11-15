@@ -59,6 +59,11 @@ std::string g_error;
 
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_stop{false};
+// The driver's mode. Preview (the default): the sensor sends 320 x 240, a
+// quarter of the bytes, at its full clock: about twice the frames for well
+// under half the work. Full: 640 x 480 for the still, at the halved clock.
+std::atomic<bool> g_full{false};
+std::atomic<int> g_settle{0}; // full frames to let pass after the switch (exposure) before a still
 std::atomic<float> g_fps{0.0f};
 
 std::uint32_t now_ms() { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000); }
@@ -114,12 +119,34 @@ void worker(void*)
     while (!g_stop.load()) {
         camera_fb_t* fb = esp_camera_fb_get();
         if (fb == nullptr) {
+            ESP_LOGW(kTag, "no frame");
             vTaskDelay(pdMS_TO_TICKS(20));
             continue;
         }
-        if (fb->format == PIXFORMAT_RGB565 && fb->width == kStillW && fb->height == kStillH) {
+        if (fb->format == PIXFORMAT_RGB565 && fb->width == kPreviewW && fb->height == kPreviewH) {
+            // Preview mode: the frame is the preview, mirrored on the way.
             const auto* px = reinterpret_cast<const std::uint16_t*>(fb->buf);
+            std::uint16_t* dst = g_preview[1 - g_front];
+            for (int y = 0; y < kPreviewH; ++y) {
+                const std::uint16_t* s = px + static_cast<std::size_t>(kFlip ? kPreviewH - 1 - y : y) * kPreviewW;
+                std::uint16_t* d = dst + static_cast<std::size_t>(y) * kPreviewW;
+                if (kMirror) {
+                    for (int x = 0; x < kPreviewW; ++x) d[x] = s[kPreviewW - 1 - x];
+                } else {
+                    std::memcpy(d, s, kPreviewW * sizeof(std::uint16_t));
+                }
+            }
             {
+                std::lock_guard lock{g_mutex};
+                g_front = 1 - g_front;
+                ++g_seq;
+            }
+            ++frames;
+        } else if (fb->format == PIXFORMAT_RGB565 && fb->width == kStillW && fb->height == kStillH) {
+            const auto* px = reinterpret_cast<const std::uint16_t*>(fb->buf);
+            if (g_settle.load() > 0) {
+                g_settle.fetch_sub(1);
+            } else {
                 std::lock_guard lock{g_mutex};
                 if (g_still_out != nullptr) {
                     copy_still(px, *g_still_out);
@@ -137,6 +164,8 @@ void worker(void*)
         }
         esp_camera_fb_return(fb);
         if (const std::uint32_t t = now_ms(); t - window_start >= 2000) {
+            ESP_LOGI(kTag, "%s: %d frames in %u ms", g_full.load() ? "full" : "preview", frames,
+                     static_cast<unsigned>(t - window_start));
             g_fps.store(frames * 1000.0f / static_cast<float>(t - window_start));
             window_start = t;
             frames = 0;
@@ -153,12 +182,23 @@ void set_error(std::string e)
     g_error = std::move(e);
 }
 
-// Call with the bus quiet, right after esp_camera_init.
+// Call with the bus quiet, right after esp_camera_init. The write is read
+// back and repeated: when it's lost, full-size frames never arrive (the
+// sensor outruns the driver) and the shot is missed.
 void slow_pclk()
 {
-    if (sensor_t* s = esp_camera_sensor_get(); s != nullptr) {
-        if (s->set_reg(s, kRegClkDiv, 0xff, kClkDiv) != 0) ESP_LOGW(kTag, "clock divider not set");
+    sensor_t* s = esp_camera_sensor_get();
+    if (s == nullptr) return;
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        const int wrote = s->set_reg(s, kRegClkDiv, 0xff, kClkDiv);
+        const int now = s->get_reg(s, kRegClkDiv, 0xff);
+        if (wrote == 0 && now == kClkDiv) {
+            if (attempt > 0) ESP_LOGW(kTag, "clock divider took %d tries", attempt + 1);
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(30));
     }
+    ESP_LOGW(kTag, "clock divider not set");
 }
 
 camera_config_t make_config(pixformat_t format, framesize_t size, int fb_count)
@@ -194,6 +234,22 @@ camera_config_t make_config(pixformat_t format, framesize_t size, int fb_count)
     return cfg;
 }
 
+// Brings the driver up in one of its two modes (call with it down).
+esp_err_t open_driver(bool full)
+{
+    const camera_config_t cfg = make_config(PIXFORMAT_RGB565, full ? FRAMESIZE_VGA : FRAMESIZE_QVGA, 2);
+    const esp_err_t err = esp_camera_init(&cfg);
+    if (err == ESP_OK && full) slow_pclk(); // only the full size outruns the driver
+    return err;
+}
+
+bool start_worker()
+{
+    g_stop.store(false);
+    xSemaphoreTake(g_worker_done, 0);
+    return spawn_task(worker, "cam", 8192, nullptr, 4, 0); // core 0: core 1 is the screen's
+}
+
 } // namespace
 
 void init(SharedState& state)
@@ -224,23 +280,19 @@ bool start()
         }
     }
 
-    const camera_config_t cfg = make_config(PIXFORMAT_RGB565, FRAMESIZE_VGA, 2);
-
     esp_err_t err;
     {
         I2cQuiet quiet;
-        err = esp_camera_init(&cfg);
-        if (err == ESP_OK) slow_pclk();
+        err = open_driver(false);
     }
     if (err != ESP_OK) {
         set_error(err == ESP_ERR_NOT_FOUND ? "No camera found" : "Camera didn't start");
         ESP_LOGE(kTag, "esp_camera_init: %s", esp_err_to_name(err));
         return false;
     }
+    g_full.store(false);
 
-    g_stop.store(false);
-    xSemaphoreTake(g_worker_done, 0);
-    if (!spawn_task(worker, "cam", 4096, nullptr, 4)) {
+    if (!start_worker()) {
         I2cQuiet quiet;
         esp_camera_deinit();
         set_error("Camera task didn't start");
@@ -251,7 +303,7 @@ bool start()
         g_error.clear();
     }
     g_running.store(true);
-    ESP_LOGI(kTag, "started (VGA RGB565); INT largest was %u", static_cast<unsigned>(largest));
+    ESP_LOGI(kTag, "started (preview 320x240 RGB565); INT largest was %u", static_cast<unsigned>(largest));
     heap_checkpoint("camera");
     return true;
 }
@@ -280,6 +332,38 @@ void stop()
     ESP_LOGI(kTag, "stopped");
 }
 
+bool set_full(bool full)
+{
+    if (!g_running.load()) return false;
+    if (g_full.load() == full) return true;
+    const std::uint32_t t0 = now_ms();
+    g_stop.store(true);
+    if (xSemaphoreTake(g_worker_done, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        ESP_LOGE(kTag, "worker didn't stop; staying in %s", full ? "preview" : "full");
+        g_stop.store(false);
+        return false;
+    }
+    esp_err_t err;
+    {
+        I2cQuiet quiet;
+        esp_camera_deinit();
+        err = open_driver(full);
+    }
+    if (err != ESP_OK || !start_worker()) {
+        if (err == ESP_OK) {
+            I2cQuiet quiet;
+            esp_camera_deinit();
+        }
+        g_running.store(false);
+        set_error("Camera didn't restart");
+        return false;
+    }
+    g_full.store(full);
+    g_settle.store(full ? 2 : 0);
+    ESP_LOGI(kTag, "now %s (%u ms)", full ? "full 640x480" : "preview 320x240", static_cast<unsigned>(now_ms() - t0));
+    return true;
+}
+
 bool running() { return g_running.load(); }
 
 std::string last_error()
@@ -300,6 +384,7 @@ bool take_preview(std::uint16_t* dst, std::uint32_t& seq)
 bool capture_still(std::vector<std::uint16_t>& out, std::uint32_t timeout_ms)
 {
     if (!g_running.load()) return false;
+    if (!g_full.load() && !set_full(true)) return false; // not switched ahead of time: do it now
     xSemaphoreTake(g_still_done, 0);
     {
         std::lock_guard lock{g_mutex};

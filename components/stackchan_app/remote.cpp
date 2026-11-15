@@ -558,11 +558,37 @@ esp_err_t h_diag(httpd_req_t* req)
 
     const UBaseType_t n = uxTaskGetNumberOfTasks() + 4;
     std::vector<TaskStatus_t> tasks(n);
+#if configGENERATE_RUN_TIME_STATS
+    // ?cpu=1: where the two cores' time went over the next second, per task
+    // (percent of one core: the two IDLE tasks are what's left over). Needs
+    // CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS in the tier's sdkconfig.
+    std::vector<std::pair<TaskHandle_t, std::uint32_t>> before;
+    std::uint32_t t0 = 0, t1 = 0;
+    std::array<char, 16> query{};
+    const bool cpu = httpd_req_get_url_query_str(req, query.data(), query.size()) == ESP_OK &&
+                     std::strstr(query.data(), "cpu=1") != nullptr;
+    if (cpu) {
+        const UBaseType_t k = uxTaskGetSystemState(tasks.data(), n, &t0);
+        for (UBaseType_t i = 0; i < k; ++i) before.emplace_back(tasks[i].xHandle, tasks[i].ulRunTimeCounter);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    const UBaseType_t got = uxTaskGetSystemState(tasks.data(), n, &t1);
+#else
     const UBaseType_t got = uxTaskGetSystemState(tasks.data(), n, nullptr);
+#endif
     cJSON* arr = cJSON_AddArrayToObject(r, "tasks");
     for (UBaseType_t i = 0; i < got; ++i) {
         const TaskStatus_t& t = tasks[i];
         cJSON* o = cJSON_CreateObject();
+#if configGENERATE_RUN_TIME_STATS
+        if (cpu && t1 != t0) {
+            for (const auto& [handle, ran] : before) {
+                if (handle != t.xHandle) continue;
+                cJSON_AddNumberToObject(o, "cpu", static_cast<int>((t.ulRunTimeCounter - ran) * 1000.0 / (t1 - t0)) / 10.0);
+            }
+            cJSON_AddNumberToObject(o, "core", t.xCoreID > 1 ? -1 : static_cast<int>(t.xCoreID));
+        }
+#endif
         cJSON_AddStringToObject(o, "name", t.pcTaskName);
         cJSON_AddBoolToObject(o, "psram", esp_ptr_external_ram(t.pxStackBase));
         cJSON_AddNumberToObject(o, "free_stack", t.usStackHighWaterMark); // bytes on ESP-IDF

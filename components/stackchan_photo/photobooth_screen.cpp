@@ -397,6 +397,9 @@ private:
         for (int i = 0; i < 3; ++i) {
             wait_until(start + static_cast<std::uint32_t>(i) * 1000);
             if (sound) M5.Speaker.tone(i == 2 ? 1175 : 880, 140);
+            // On "3": the camera to full size for the shot (about a second;
+            // the preview stands still meanwhile), so it's ready at zero.
+            if (i == 0) (void)camera::set_full(true);
         }
         wait_until(start + 3000);
         std::vector<std::uint16_t> still;
@@ -414,6 +417,7 @@ private:
         }
         count_start_.store(0);
         if (!ok) {
+            (void)camera::set_full(false); // back to the light preview
             show_notice("Missed that - try again");
             return;
         }

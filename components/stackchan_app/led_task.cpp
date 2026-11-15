@@ -302,6 +302,8 @@ void led_task_entry(void* arg)
 
     auto now_ms = [] { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000); };
 
+    std::vector<std::uint32_t> shown(state.led_snapshot.size(), 0xFFFFFFFF); // what the strip was last sent
+    std::uint32_t last_shown_ms = 0;
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
         const float t    = now_ms() / 1000.0f;
@@ -329,7 +331,22 @@ void led_task_entry(void* arg)
             else render_effect(f, state, t);
         }
 
-        if (!state.i2c_quiet.load(std::memory_order_relaxed)) (void)strip.show(); // PY32 over I2C
+        // The strip is written over I2C (the PY32), which costs a tenth of a
+        // core at 30 fps: only send a frame that differs from the last one
+        // sent (lights off, a solid colour: nothing to send), and one every
+        // two seconds anyway in case a write was lost.
+        bool changed = now - last_shown_ms > 2000;
+        for (std::size_t i = 0; i < n && i < shown.size(); ++i) {
+            const std::uint32_t px = state.led_snapshot[i].load(std::memory_order_relaxed);
+            if (px != shown[i]) {
+                shown[i] = px;
+                changed = true;
+            }
+        }
+        if (changed && !state.i2c_quiet.load(std::memory_order_relaxed)) {
+            (void)strip.show();
+            last_shown_ms = now;
+        }
         vTaskDelayUntil(&last_wake, kPeriodTicks);
     }
 }
@@ -356,7 +373,9 @@ const TierEffect* tier_effect()
 
 void start_led_task(LedTaskArgs& args)
 {
-    (void)spawn_task(led_task_entry, "led", 4096, &args, 2, 1);
+    // Core 0: core 1 is the screen's (the render task fills it during a video
+    // or the camera), and the strip's I2C writes cost a tenth of a core.
+    (void)spawn_task(led_task_entry, "led", 4096, &args, 2, 0);
 }
 
 } // namespace stackchan::app

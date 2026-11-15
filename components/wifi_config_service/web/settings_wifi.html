@@ -1440,7 +1440,7 @@ async function nfcInit() {
 // ---- Remote control ------------------------------------------------------------
 // The robot from the browser: its screen (tap / swipe), voice, head, face,
 // media, brightness and apps, over the tier's remote API (stackchan_app/remote.hpp).
-const rc = { timer: null, busy: false, shotUrl: null, info: null, down: null, mediaLists: false };
+const rc = { timer: null, busy: false, shotUrl: null, info: null, down: null, mediaLists: false, nextShot: 0 };
 
 async function rcCall(suffix, method, body, blob) {
   const headers = {};
@@ -1460,6 +1460,7 @@ async function rcDo(note, suffix, body) {
   try {
     const j = await rcCall(suffix, 'POST', body);
     if (note) log(note, 'ok');
+    rc.nextShot = 0; // show what that did
     setTimeout(rcPoll, 350);
     return j;
   } catch (e) {
@@ -1534,8 +1535,13 @@ async function rcPoll() {
   try {
     rcShow(await rcCall('robot'));
     rcMediaLists();
-    if ($('rc-live').checked) {
+    // The picture costs the robot some effort: when it's slow to come (the
+    // camera or a video is on), ask for it less often.
+    if ($('rc-live').checked && Date.now() >= rc.nextShot) {
+      const t0 = Date.now();
       const b = await rcCall('screenshot.bmp', 'GET', null, true);
+      const took = Date.now() - t0;
+      rc.nextShot = Date.now() + Math.min(8000, Math.max(0, took * 5 - 2000));
       const url = URL.createObjectURL(b);
       $('rc-screen').src = url;
       if (rc.shotUrl) URL.revokeObjectURL(rc.shotUrl);

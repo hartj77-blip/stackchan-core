@@ -331,7 +331,7 @@ void task(void*)
             last_ms = now_ms();
             reader::release();
         }
-        vTaskDelay(pdMS_TO_TICKS(250));
+        vTaskDelay(pdMS_TO_TICKS(350)); // each look for a card costs ~30 ms of a core
     }
 }
 

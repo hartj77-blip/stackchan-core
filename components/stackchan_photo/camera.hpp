@@ -50,6 +50,12 @@ bool take_preview(std::uint16_t* dst, std::uint32_t& seq);
 // The next full frame as a still (kStillW x kStillH), waiting up to
 // `timeout_ms`. False if the camera isn't running or no frame came.
 bool capture_still(std::vector<std::uint16_t>& out, std::uint32_t timeout_ms = 1000);
+// The camera runs in preview mode (the sensor sends 320 x 240: light on the
+// robot, more frames a second). A still needs the full 640 x 480: switch a
+// second or so before taking it (the countdown), and back if it isn't taken.
+// Blocks about a second (the driver restarts); false if the camera is off or
+// didn't come back.
+bool set_full(bool full);
 
 // Frames per second the worker is getting, for diagnostics.
 float fps();
