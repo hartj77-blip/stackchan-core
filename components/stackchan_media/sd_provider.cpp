@@ -275,11 +275,36 @@ std::vector<std::uint8_t> read_region(const std::string& path, long off, std::ui
     return b;
 }
 
-// The picture for a song (embedded, else its folder's) or a folder (a
-// cover file, else its first song's embedded one).
+// A video's picture: one of its own frames, a little way in (the first is
+// often black).
+std::vector<std::uint8_t> video_frame(const std::string& path)
+{
+    std::vector<std::uint8_t> jpg;
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (f == nullptr) return jpg;
+    avi::Index ix;
+    avi::SeekPoint sp;
+    if (std::fseek(f, 0, SEEK_END) == 0 && avi::read_index(f, std::ftell(f), ix) &&
+        avi::seek_point(f, ix, std::min<std::uint32_t>(10000, ix.duration_ms / 3), sp)) {
+        avi::Reader rd{f, ix, sp.off};
+        avi::Chunk c;
+        for (int tries = 0; tries < 40 && rd.next(c); ++tries) {
+            if (c.kind != avi::Chunk::Kind::Video || c.size == 0 || c.size > kMaxFrameBytes) continue;
+            jpg.resize(c.size);
+            if (!rd.read(jpg.data(), jpg.size())) jpg.clear();
+            break;
+        }
+    }
+    std::fclose(f);
+    return jpg;
+}
+
+// The picture for a song (embedded, else its folder's), a video (a frame of
+// it) or a folder (a cover file, else its first song's embedded one).
 std::vector<std::uint8_t> find_picture(const std::string& path)
 {
     const bool dir = is_dir(path);
+    if (!dir && tags::format_of(path) == Format::Avi) return video_frame(path);
     const std::string folder = dir ? path : dir_of(path);
     auto embedded = [](const std::string& file) {
         std::vector<std::uint8_t> b;
