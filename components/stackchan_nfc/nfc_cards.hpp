@@ -27,7 +27,16 @@
 //   app     n=an app or place id (launcher::open_id): "media", "photobooth", ...
 //   say     s=text           (the assistant says it; without one, a balloon)
 //   ask     s=request        (the assistant answers it: "tell me the weather")
+//   vol     v=0..100         (the music / video volume)
+//   media   c=pause|stop|next
+//   seq     s=[action, ...]  (a combo card: each step in turn, speech last)
+//   my      i=id             (one of this robot's saved cards, below)
 // A tier adds its own kinds (Roombot: hue, scene, bedtime, hub media) with Hooks.
+//
+// My cards: the user's own actions, made on the robot's web page (the NFC
+// cards section: GET / POST /api/<tier>/nfc, nfc_remote.cpp) and kept in NVS.
+// They show in the cards app under More, and an action too big for a card is
+// written as a "my" reference to one (so that card only works on this robot).
 //
 // Opt-in: a tier calls nfc::init and nfc_ui::init. Not with a tier that polls
 // the reader itself (Server Bot's ID cards): two pollers would fight.
@@ -66,6 +75,21 @@ const Hooks& hooks();
 
 // Run an action now (also the cards app's "Try it now").
 void run_action(const std::string& json);
+
+// My cards (NVS). save(): id 0 = a new one (returns its id), else replaces
+// that one; 0 + `why` if it can't (full, bad action).
+struct Saved {
+    int id = 0;
+    std::string label, action;
+};
+inline constexpr std::size_t kMaxSaved = 24;
+inline constexpr std::size_t kMaxActionBytes = 600;
+std::vector<Saved> saved();
+int save(int id, const std::string& label, const std::string& action, std::string& why);
+bool remove(int id);
+
+// A combo of `steps` (one step = itself; nested combos are flattened).
+std::string combine(const std::vector<std::string>& steps);
 
 // Short human description of an action ("Play: Abbey Road").
 std::string describe(const std::string& json);

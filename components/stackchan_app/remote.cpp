@@ -684,6 +684,18 @@ void register_routes(httpd_handle_t server)
     };
     for (const auto& r : kCore) reg(r);
     for (const auto& r : g_extra) reg(r);
+    // Which tier this is, for the web page (it can't know the /api/<tier>/
+    // prefix otherwise). No token: it names the firmware, nothing more.
+    httpd_uri_t which{};
+    which.uri = "/api/tier";
+    which.method = HTTP_GET;
+    which.handler = [](httpd_req_t* req) {
+        httpd_resp_set_type(req, "application/json");
+        const std::string body = std::string{R"({"tier":")"} + tier::get().name + R"(","token":)" +
+                                 (token().empty() ? "false" : "true") + "}";
+        return httpd_resp_sendstr(req, body.c_str());
+    };
+    if (httpd_register_uri_handler(server, &which) != ESP_OK) ESP_LOGW(kTag, "could not register /api/tier");
     if (token().empty()) ESP_LOGW(kTag, "no token: the remote API is open to the LAN");
     ESP_LOGI(kTag, "remote API ready at %s*", prefix.c_str());
 }

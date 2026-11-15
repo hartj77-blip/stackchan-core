@@ -596,7 +596,10 @@ MEDIA_ICONS = ["media_continue", "media_movies", "media_tv", "media_anime", "med
                "media_audiobooks", "media_podcasts", "media_shuffle", "media_folder"]
 ICONS = ["server", "glance", "head", "leds", "settings", "problems",
          # Roombot's apps
-         "clock", "lights", "calendar", "media", "weather", "bedtime", "emotes", "photobooth", "nfc"]
+         "clock", "lights", "calendar", "media", "weather", "bedtime", "emotes", "photobooth", "nfc",
+         # The base tier's Videos and Now Playing (drawn as the library's videos / continue icons)
+         "videos", "player"]
+ICON_ALIAS = {"videos": "media_videos", "player": "media_continue"}
 
 
 def main(out_dir, fonts_dir):
@@ -633,8 +636,8 @@ def main(out_dir, fonts_dir):
     luna_desktop().save(out / "luna_desktop.jpg", quality=90)
     # Icons
     for kind in ICONS:
-        icon(kind, 48, "aqua").save(out / f"aqua_icon_{kind}.png")
-        icon(kind, 20, "luna").save(out / f"luna_icon_{kind}_s.png")
+        icon(ICON_ALIAS.get(kind, kind), 48, "aqua").save(out / f"aqua_icon_{kind}.png")
+        icon(ICON_ALIAS.get(kind, kind), 20, "luna").save(out / f"luna_icon_{kind}_s.png")
     # Media players, the camera
     brushed_metal().save(out / "aqua_metal.jpg", quality=88)
     brushed_metal(graphite=True).save(out / "graphite_metal.jpg", quality=88)

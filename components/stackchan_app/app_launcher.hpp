@@ -34,6 +34,9 @@ struct AppDef {
     // Icon for themes that show icons (ui_theme art): "server", "glance",
     // "head", "leds", "settings".
     const char* icon = "";
+    // What open_id / the assistant / NFC cards call it; empty = the icon's
+    // name. Give one when two apps share an icon ("videos", "player").
+    const char* id = "";
 };
 
 // A shortcut besides the apps (Aqua's desktop icons, Luna's start-menu

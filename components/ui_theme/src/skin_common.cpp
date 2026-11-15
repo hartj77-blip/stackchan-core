@@ -60,7 +60,17 @@ std::vector<LauncherItem> launcher_items(const std::vector<AppView>& apps, const
 {
     std::vector<LauncherItem> out;
     for (const AppView& a : apps) out.push_back({&a, nullptr});
-    for (std::size_t i = 0; i < places.size() && i < 4; ++i) out.push_back({nullptr, &places[i]});
+    // A list shows everything once: a place that is also an app (a desktop
+    // shortcut to Music, to Settings) is left out here.
+    std::size_t shown = 0;
+    for (const PlaceView& p : places) {
+        if (shown >= 4) break;
+        const bool twice = std::any_of(apps.begin(), apps.end(),
+                                       [&p](const AppView& a) { return strcasecmp(a.label, p.label) == 0; });
+        if (twice) continue;
+        out.push_back({nullptr, &p});
+        ++shown;
+    }
     return out;
 }
 

@@ -378,8 +378,14 @@ public:
             cv.fillRoundRect(x, y, cw, kStripH * 2, 8, accent);
             cv.fillRect(x, y + kStripH, cw, kStripH, cv.color565(40, 44, 54));
             const int label_y = y + kStripH + (ch - kStripH) * 2 / 5;
+            // The big face where the whole name fits, else the small one: a
+            // name is never cut ("Now Playing", "Photo Booth").
             const lgfx::IFont* f = big ? static_cast<const lgfx::IFont*>(&fonts::FreeSansBold9pt7b) : &fonts::Font2;
             cv.setFont(f);
+            if (big && cv.textWidth(it.label()) > cw - 8) {
+                f = &fonts::Font2;
+                cv.setFont(f);
+            }
             put(cv, f, ellipsize(cv, it.label(), cw - 8).c_str(), x + cw / 2, label_y, {245, 245, 245},
                 lgfx::textdatum_t::middle_center);
             if (it.app == nullptr) continue;

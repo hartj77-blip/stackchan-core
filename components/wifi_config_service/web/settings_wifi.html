@@ -88,6 +88,19 @@
   .led-mode-btns button.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
   input[type=color] { width: 100%; height: 44px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; background: var(--field); }
   input[type=range] { width: 100%; accent-color: var(--accent); min-height: 32px; }
+  #nfc-section [hidden] { display: none; } /* label / .row set a display of their own */
+  .nfc-will { margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--field); border: 1px solid var(--border); border-radius: 6px; }
+  .nfc-will ol { margin: 0.25rem 0 0 1.25rem; }
+  .nfc-will li { padding: 0.15rem 0; }
+  .nfc-will li button { min-height: 32px; padding: 0 0.6rem; margin-left: 0.5rem; }
+  .nfc-wait { margin-top: 0.75rem; padding: 0.75rem; border: 2px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+  .nfc-wait.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .nfc-wait.err { border-color: var(--danger); background: transparent; }
+  .nfc-item { padding: 0.6rem 0; border-top: 1px solid var(--border); }
+  .nfc-item .name { font-weight: 600; overflow-wrap: anywhere; }
+  .nfc-item .row { margin-top: 0.35rem; }
+  .nfc-item button { padding: 0.5rem 0.75rem; }
+  button.danger { color: var(--danger); }
   .actions { margin-top: 1.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
   button {
     min-height: 44px; padding: 0.5rem 1rem; border: 1px solid var(--border); border-radius: 6px;
@@ -305,6 +318,66 @@
     </div>
     <label for="led-brightness">Brightness: <span id="led-bright-pct">—</span></label>
     <input type="range" id="led-brightness" min="0" max="255" value="90">
+  </details>
+
+  <details class="section" id="nfc-section" hidden>
+    <summary>NFC Cards</summary>
+    <p class="hint">Make a card that does something when it's tapped on the robot: say a phrase, play a song or a video, change the lights, or several things at once. Works with ordinary NTAG213 / 215 / 216 cards and stickers.</p>
+
+    <div id="nfc-token-area" hidden>
+      <label for="nfc-token">Remote token</label>
+      <input type="password" id="nfc-token" autocomplete="off" placeholder="the robot's remote token">
+      <p class="hint">This robot asks for its remote token (CONFIG_STACKCHAN_REMOTE_TOKEN). It's kept in this browser only.</p>
+      <div class="row"><button type="button" id="nfc-token-save">Unlock</button></div>
+    </div>
+
+    <div id="nfc-body" hidden>
+      <p class="hint" id="nfc-reader"></p>
+
+      <label for="nfc-kind">What should the card do?</label>
+      <select id="nfc-kind">
+        <option value="say">Say a phrase</option>
+        <option value="ask">Ask the assistant something</option>
+        <option value="music">Play music</option>
+        <option value="video">Play a video</option>
+        <option value="led">Change the lights</option>
+        <option value="face">Make a face</option>
+        <option value="move">Dance or wave</option>
+        <option value="app">Open an app</option>
+        <option value="vol">Set the volume</option>
+        <option value="media">Pause or stop what's playing</option>
+      </select>
+      <div id="nfc-fields"></div>
+
+      <div class="row">
+        <button type="button" id="nfc-add">+ Add another step</button>
+        <span class="hint" id="nfc-add-hint">for a card that does several things</span>
+      </div>
+      <div class="nfc-will" id="nfc-will" hidden>
+        <strong>This card will:</strong>
+        <ol id="nfc-steps"></ol>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="nfc-try">Try it now</button>
+        <button type="button" id="nfc-write" class="primary">Write to card</button>
+      </div>
+      <div class="nfc-wait" id="nfc-wait" hidden>
+        <div id="nfc-wait-text"></div>
+        <div class="row"><button type="button" id="nfc-cancel">Cancel</button></div>
+      </div>
+
+      <label for="nfc-name">Keep it in My cards</label>
+      <input type="text" id="nfc-name" maxlength="40" placeholder="a name for it (optional)">
+      <div class="row">
+        <button type="button" id="nfc-save">Save to My cards</button>
+        <button type="button" id="nfc-new" hidden>Start a new card</button>
+      </div>
+
+      <h3>My cards <span class="hint" id="nfc-count"></span></h3>
+      <p class="hint">Saved on the robot. They also show on its screen under Apps &gt; NFC cards &gt; More &gt; My cards.</p>
+      <div id="nfc-saved"></div>
+    </div>
   </details>
 
   <details class="section" id="ota-section">
@@ -622,6 +695,7 @@ async function refresh() {
     $('conv-headers').dataset.initial = s.conv_extra_headers || '';
     if (s.gemini_voice) $('gemini-voice').value = s.gemini_voice;
     loadLedState();
+    nfcInit();
 
     setFlag('flag-ssid', !!s.ssid);
     setFlag('flag-pass', !!s.has_password);
@@ -856,6 +930,359 @@ $('btn-save').addEventListener('click', () => apply(false));
 $('btn-ota').addEventListener('click', startOta);
 
 refresh();
+
+// ---- NFC cards ---------------------------------------------------------------
+// The remote API's /api/<tier>/nfc (stackchan_nfc/nfc_remote.hpp). The section
+// stays hidden on a firmware without it.
+const nfc = { base: null, info: null, steps: [], editId: 0, poll: null, token: '' };
+const NFC_FACES = ['Neutral', 'Happy', 'Sad', 'Angry', 'Doubt', 'Sleepy'];
+const NFC_COLOUR_FX = ['solid', 'breathe', 'wave', 'chase', 'sparkle'];
+
+function nfcStored(set) {
+  try {
+    if (set !== undefined) localStorage.setItem('stackchan-remote-token', set);
+    return localStorage.getItem('stackchan-remote-token') || '';
+  } catch { return set || ''; }
+}
+
+async function nfcCall(method, body, query) {
+  const headers = {};
+  if (nfc.token) headers['Authorization'] = 'Bearer ' + nfc.token;
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(nfc.base + (query || ''), { method, headers, cache: 'no-store', body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { const e = new Error('token'); e.token = true; throw e; }
+  let j = null;
+  try { j = await r.json(); } catch { /* not JSON */ }
+  if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+
+function nfcEl(tag, props, kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  (kids || []).forEach(k => e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k));
+  return e;
+}
+
+function nfcCap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+// What an action does, in words (the robot's own wording comes back as "does").
+function nfcDescribe(a) {
+  switch (a.a) {
+    case 'say': return 'Say: ' + a.s;
+    case 'ask': return 'Ask: ' + a.s;
+    case 'play': return (a.x ? 'Shuffle: ' : 'Play: ') + (a.t || a.q || a.r);
+    case 'shuffle': return 'Shuffle all the music';
+    case 'led': return 'Lights: ' + nfcCap(a.e || '') + (a.c ? ' #' + a.c : '') + (a.b != null ? ` ${a.b}%` : '');
+    case 'face': return 'Face: ' + (NFC_FACES[a.n] || a.n);
+    case 'dance': return 'Dance';
+    case 'wave': return 'Wave & greet';
+    case 'app': {
+      const app = (nfc.info.apps || []).find(x => x.id === a.n);
+      return 'Open ' + (app ? app.label : a.n);
+    }
+    case 'vol': return `Volume ${a.v}%`;
+    case 'media': return a.c === 'stop' ? 'Stop playing' : a.c === 'next' ? 'Next song' : 'Pause / resume';
+    case 'my': {
+      const m = (nfc.info.saved || []).find(x => x.id === a.i);
+      return m ? m.label : 'A saved card';
+    }
+    case 'seq': return (a.s || []).map(nfcDescribe).join(' + ');
+    default: return a.a || '?';
+  }
+}
+
+function nfcSelect(id, options) {
+  const sel = nfcEl('select', { id });
+  options.forEach(([value, text]) => sel.appendChild(nfcEl('option', { value, textContent: text })));
+  return sel;
+}
+
+// The inputs for the chosen kind.
+function nfcFields() {
+  const kind = $('nfc-kind').value;
+  const box = $('nfc-fields');
+  box.textContent = '';
+  const add = (label, el, hint) => {
+    box.appendChild(nfcEl('label', { htmlFor: el.id, textContent: label }));
+    box.appendChild(el);
+    if (hint) box.appendChild(nfcEl('p', { className: 'hint', textContent: hint }));
+  };
+  const i = nfc.info;
+  if (kind === 'say') {
+    add('What should it say?', nfcEl('input', { id: 'nfc-text', type: 'text', maxLength: 120, placeholder: 'Good morning!' }));
+  } else if (kind === 'ask') {
+    add('What should it be asked?', nfcEl('input', { id: 'nfc-text', type: 'text', maxLength: 160, placeholder: 'Tell me a joke' }),
+        'The assistant answers afresh each time the card is tapped.');
+  } else if (kind === 'music' || kind === 'video') {
+    const items = kind === 'music' ? i.music : i.videos;
+    const opts = items.map(m => [m.ref, m.name.replace(/\.avi$/i, '')]);
+    if (kind === 'music') opts.unshift(['*', 'Everything, shuffled']);
+    opts.push(['?', 'Something else: find it by name']);
+    add(kind === 'music' ? 'Which music?' : 'Which video?', nfcSelect('nfc-pick', opts),
+        !i.sd ? 'No SD card in the robot.' : items.length ? '' : `Nothing in the card's ${kind === 'music' ? 'music' : 'videos'} folder yet.`);
+    const q = nfcEl('input', { id: 'nfc-text', type: 'text', maxLength: 60, placeholder: kind === 'music' ? 'a song, album or artist' : 'the video\'s name' });
+    add('Name to look for', q);
+    let shuffle = null;
+    if (kind === 'music') {
+      shuffle = nfcEl('label', { className: 'toggle-label' }, [nfcEl('input', { id: 'nfc-shuffle', type: 'checkbox' }), 'Shuffle it']);
+      box.appendChild(shuffle);
+    }
+    const sync = () => {
+      const pick = $('nfc-pick').value;
+      q.hidden = q.previousSibling.hidden = pick !== '?';
+      if (shuffle) shuffle.hidden = pick === '*'; // "everything" is shuffled already
+    };
+    $('nfc-pick').addEventListener('change', sync);
+    sync();
+  } else if (kind === 'led') {
+    add('Effect', nfcSelect('nfc-fx', i.effects.map(e => [e, nfcCap(e)])));
+    const colour = nfcEl('input', { id: 'nfc-colour', type: 'color', value: '#ff50a0' });
+    add('Colour', colour);
+    add('Brightness', nfcSelect('nfc-bright', [['', 'Leave as it is'], ['25', '25%'], ['50', '50%'], ['75', '75%'], ['100', '100%']]));
+    const sync = () => { const show = NFC_COLOUR_FX.includes($('nfc-fx').value); colour.hidden = !show; colour.previousSibling.hidden = !show; };
+    $('nfc-fx').addEventListener('change', sync);
+    if (i.effects.includes('solid')) $('nfc-fx').value = 'solid';
+    sync();
+  } else if (kind === 'face') {
+    add('Which face?', nfcSelect('nfc-pick', NFC_FACES.map((f, n) => [String(n), f])));
+  } else if (kind === 'move') {
+    add('Which move?', nfcSelect('nfc-pick', [['dance', 'Dance'], ['wave', 'Wave & greet']]));
+  } else if (kind === 'app') {
+    add('Which app?', nfcSelect('nfc-pick', i.apps.map(a => [a.id, a.label])));
+  } else if (kind === 'vol') {
+    const lab = nfcEl('span', { id: 'nfc-vol-pct', textContent: '50%' });
+    const range = nfcEl('input', { id: 'nfc-vol', type: 'range', min: 0, max: 100, step: 5, value: 50 });
+    range.addEventListener('input', () => { lab.textContent = range.value + '%'; });
+    box.appendChild(nfcEl('label', { htmlFor: 'nfc-vol' }, ['Music and video volume: ', lab]));
+    box.appendChild(range);
+  } else if (kind === 'media') {
+    add('Which?', nfcSelect('nfc-pick', [['pause', 'Pause / resume'], ['stop', 'Stop playing'], ['next', 'Next song']]));
+  }
+}
+
+// The action in the form now; throws what's missing.
+function nfcFormAction() {
+  const kind = $('nfc-kind').value;
+  const text = () => { const t = ($('nfc-text').value || '').trim(); if (!t) throw new Error('Type something first'); return t; };
+  if (kind === 'say' || kind === 'ask') return { a: kind, s: text() };
+  if (kind === 'music' || kind === 'video') {
+    const pick = $('nfc-pick').value;
+    const shuffle = kind === 'music' && $('nfc-shuffle').checked;
+    let a;
+    if (pick === '*') return { a: 'shuffle' };
+    if (pick === '?') a = { a: 'play', q: text() };
+    else a = { a: 'play', r: pick, t: $('nfc-pick').selectedOptions[0].textContent.slice(0, 40) };
+    if (shuffle) a.x = 1;
+    return a;
+  }
+  if (kind === 'led') {
+    const a = { a: 'led', e: $('nfc-fx').value };
+    if (NFC_COLOUR_FX.includes(a.e)) a.c = $('nfc-colour').value.slice(1).toUpperCase();
+    if ($('nfc-bright').value) a.b = parseInt($('nfc-bright').value);
+    return a;
+  }
+  if (kind === 'face') return { a: 'face', n: parseInt($('nfc-pick').value) };
+  if (kind === 'move') return { a: $('nfc-pick').value };
+  if (kind === 'app') return { a: 'app', n: $('nfc-pick').value };
+  if (kind === 'vol') return { a: 'vol', v: parseInt($('nfc-vol').value) };
+  return { a: 'media', c: $('nfc-pick').value };
+}
+
+// The whole card: the added steps if there are any, else the form.
+function nfcAction() {
+  if (!nfc.steps.length) return nfcFormAction();
+  return nfc.steps.length === 1 ? nfc.steps[0] : { a: 'seq', s: nfc.steps };
+}
+
+function nfcRenderSteps() {
+  const ol = $('nfc-steps');
+  ol.textContent = '';
+  nfc.steps.forEach((st, n) => {
+    const rm = nfcEl('button', { type: 'button', textContent: 'Remove', title: 'Remove this step' });
+    rm.addEventListener('click', () => { nfc.steps.splice(n, 1); nfcRenderSteps(); });
+    ol.appendChild(nfcEl('li', {}, [nfcDescribe(st), rm]));
+  });
+  $('nfc-will').hidden = nfc.steps.length === 0;
+  $('nfc-add').textContent = nfc.steps.length ? '+ Add another step' : '+ Add as a step';
+  $('nfc-add').disabled = nfc.steps.length >= 4;
+  $('nfc-add-hint').textContent = nfc.steps.length >= 4 ? 'four steps is the most a card takes'
+    : nfc.steps.length ? 'the buttons below use the steps listed above' : 'for a card that does several things';
+  $('nfc-save').textContent = nfc.editId ? 'Save changes' : 'Save to My cards';
+  $('nfc-new').hidden = !nfc.editId && !nfc.steps.length;
+}
+
+function nfcRenderSaved() {
+  const box = $('nfc-saved');
+  box.textContent = '';
+  const saved = nfc.info.saved || [];
+  $('nfc-count').textContent = `(${saved.length} of ${nfc.info.saved_max})`;
+  if (!saved.length) box.appendChild(nfcEl('p', { className: 'hint', textContent: 'None yet. Make a card above and press Save to My cards.' }));
+  saved.forEach(m => {
+    const btn = (text, fn, cls) => { const b = nfcEl('button', { type: 'button', textContent: text, className: cls || '' }); b.addEventListener('click', fn); return b; };
+    const row = nfcEl('div', { className: 'row' }, [
+      btn('Try', () => nfcRun('try', m.action, 'Doing it: ' + m.label)),
+      btn('Write', () => nfcWrite(m.action, m.label)),
+      btn('Edit', () => nfcEdit(m)),
+      btn('Delete', () => nfcDelete(m), 'danger'),
+    ]);
+    box.appendChild(nfcEl('div', { className: 'nfc-item' }, [
+      nfcEl('div', { className: 'name', textContent: m.label }),
+      nfcEl('div', { className: 'hint', textContent: m.does }),
+      row,
+    ]));
+  });
+}
+
+async function nfcRefresh(full) {
+  const j = await nfcCall('GET', null, full ? '?full=1' : '');
+  nfc.info = Object.assign(nfc.info || {}, j);
+  $('nfc-reader').textContent = j.nfc && j.nfc.ready
+    ? (j.nfc.last_result ? 'Last card tapped: ' + j.nfc.last_result : 'The card reader is ready.')
+    : 'The robot has no NFC reader running: cards can be tried and saved, but not written.';
+  $('nfc-write').disabled = !(j.nfc && j.nfc.ready);
+  nfcRenderSaved();
+  return j;
+}
+
+async function nfcRun(op, action, note) {
+  try {
+    await nfcCall('POST', { op, action });
+    log(note, 'ok');
+  } catch (e) { nfcFail(e); }
+}
+
+function nfcFail(e) {
+  if (e.token) { nfcAskToken(); return; }
+  log('NFC: ' + e.message, 'err');
+  const w = $('nfc-wait');
+  w.hidden = false;
+  w.className = 'nfc-wait err';
+  $('nfc-wait-text').textContent = e.message;
+  $('nfc-cancel').hidden = true;
+}
+
+function nfcStopPoll() { if (nfc.poll) { clearInterval(nfc.poll); nfc.poll = null; } }
+
+async function nfcWrite(action, label) {
+  nfcStopPoll();
+  const w = $('nfc-wait');
+  try {
+    await nfcCall('POST', { op: 'write', action, label: label || '' });
+  } catch (e) { nfcFail(e); return; }
+  w.hidden = false;
+  w.className = 'nfc-wait';
+  $('nfc-wait-text').textContent = 'Now hold a card to the robot. Waiting for the card...';
+  $('nfc-cancel').hidden = false;
+  w.scrollIntoView({ block: 'nearest' });
+  let tries = 0;
+  nfc.poll = setInterval(async () => {
+    try {
+      const j = await nfcCall('GET', null, '');
+      const c = j.card || {};
+      if (c.done) {
+        nfcStopPoll();
+        w.className = 'nfc-wait ' + (c.ok ? 'ok' : 'err');
+        $('nfc-wait-text').textContent = c.message || (c.ok ? 'Done!' : "Didn't work");
+        $('nfc-cancel').hidden = true;
+        log('NFC card: ' + (c.message || (c.ok ? 'written' : 'failed')), c.ok ? 'ok' : 'err');
+        nfcRefresh(false).catch(() => {});
+      } else if (!c.waiting || ++tries > 170) { // cancelled on the robot, or two minutes
+        nfcStopPoll();
+        if (c.waiting) nfcCall('POST', { op: 'cancel' }).catch(() => {});
+        w.hidden = true;
+      }
+    } catch { /* a missed poll: try again */ }
+  }, 700);
+}
+
+function nfcEdit(m) {
+  nfc.editId = m.id;
+  nfc.steps = m.action.a === 'seq' ? m.action.s.slice() : [m.action];
+  $('nfc-name').value = m.label;
+  nfcRenderSteps();
+  $('nfc-will').scrollIntoView({ block: 'center' });
+  log(`Editing "${m.label}": add or remove steps, then Save changes`, 'info');
+}
+
+async function nfcDelete(m) {
+  if (!confirm(`Delete "${m.label}" from My cards? A card written from it as a combo may stop working.`)) return;
+  try {
+    await nfcCall('POST', { op: 'delete', id: m.id });
+    if (nfc.editId === m.id) nfcNew();
+    await nfcRefresh(false);
+    log('Deleted ' + m.label, 'ok');
+  } catch (e) { nfcFail(e); }
+}
+
+function nfcNew() {
+  nfc.editId = 0;
+  nfc.steps = [];
+  $('nfc-name').value = '';
+  $('nfc-wait').hidden = true;
+  nfcRenderSteps();
+}
+
+function nfcAskToken() {
+  $('nfc-token-area').hidden = false;
+  $('nfc-body').hidden = true;
+}
+
+async function nfcOpen() {
+  try {
+    await nfcRefresh(true);
+    $('nfc-token-area').hidden = true;
+    $('nfc-body').hidden = false;
+    nfcFields();
+    nfcRenderSteps();
+  } catch (e) {
+    if (e.token) nfcAskToken();
+    else { $('nfc-section').hidden = true; } // this firmware has no NFC cards
+  }
+}
+
+async function nfcInit() {
+  if (nfc.base !== null) return; // once: the status load that calls this runs again after a Save
+  nfc.base = '';
+  let tier;
+  try { tier = await fetchJSON('/api/tier'); } catch { return; } // an older firmware
+  nfc.base = `/api/${tier.tier}/nfc`;
+  nfc.token = nfcStored();
+  $('nfc-section').hidden = false;
+  $('nfc-kind').addEventListener('change', nfcFields);
+  $('nfc-add').addEventListener('click', () => {
+    try { nfc.steps.push(nfcFormAction()); nfcFields(); nfcRenderSteps(); $('nfc-wait').hidden = true; } // nfcFields: a clean form for the next step
+    catch (e) { nfcFail(e); }
+  });
+  $('nfc-try').addEventListener('click', () => {
+    try { const a = nfcAction(); $('nfc-wait').hidden = true; nfcRun('try', a, 'Doing it: ' + nfcDescribe(a)); }
+    catch (e) { nfcFail(e); }
+  });
+  $('nfc-write').addEventListener('click', () => {
+    try { nfcWrite(nfcAction(), $('nfc-name').value.trim()); } catch (e) { nfcFail(e); }
+  });
+  $('nfc-cancel').addEventListener('click', async () => {
+    nfcStopPoll();
+    $('nfc-wait').hidden = true;
+    try { await nfcCall('POST', { op: 'cancel' }); } catch { /* nothing was waiting */ }
+  });
+  $('nfc-save').addEventListener('click', async () => {
+    try {
+      const a = nfcAction();
+      const label = $('nfc-name').value.trim() || nfcDescribe(a).slice(0, 40);
+      await nfcCall('POST', { op: 'save', action: a, label, id: nfc.editId || 0 });
+      log(`Saved "${label}" to My cards`, 'ok');
+      nfcNew();
+      await nfcRefresh(false);
+    } catch (e) { nfcFail(e); }
+  });
+  $('nfc-new').addEventListener('click', nfcNew);
+  $('nfc-token-save').addEventListener('click', () => {
+    nfc.token = nfcStored($('nfc-token').value.trim());
+    nfcOpen();
+  });
+  nfcOpen();
+}
 </script>
 </body>
 </html>

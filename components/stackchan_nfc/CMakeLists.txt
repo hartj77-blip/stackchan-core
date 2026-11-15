@@ -5,6 +5,7 @@
 idf_component_register(
     SRCS
         "nfc_cards.cpp"
+        "nfc_remote.cpp"
         "nfc_screen.cpp"
     INCLUDE_DIRS "."
     REQUIRES
@@ -14,5 +15,7 @@ idf_component_register(
     PRIV_REQUIRES
         stackchan_photo
         esp_timer
+        nvs_flash
+        esp_http_server
 )
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_20)

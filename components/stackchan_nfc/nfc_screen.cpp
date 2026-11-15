@@ -4,11 +4,14 @@
 // The NFC cards app: pick what a card should do, then write it onto the card
 // (or link the card, where the tier can), and hold the card to the robot.
 //
-//   Main     [What's playing][Play music...]   2 x 4 big buttons
-//            [Dance        ][Wave & greet  ]   (a tier's own entries follow
-//            [Face: Happy  ][Say a phrase...]   Face; "..." opens a list)
-//            [Open an app...]
-//   Confirm  what it does; [Write to card] [Link card]; [Try it now]
+//   Main     [What's playing][Music...        ]   2 x 4 big buttons; "..." opens
+//            [Videos...     ][Moves & faces...]   a list (lists page with "More >")
+//            [Lights...     ][Say...          ]
+//            [Ask...        ][More...         ]   More: apps, volume, pause, stop,
+//                                                 My cards (made on the web page),
+//                                                 the tier's own entries
+//   Confirm  what it does; [Write to card] [Link card]; [Try it now] [+ Add a step]
+//            (Add a step goes back to Main: the card then does both, a combo)
 //   Wait     "Hold card" with pulsing waves, then Done! / Didn't work
 
 #include "nfc_screen.hpp"
@@ -27,6 +30,7 @@
 #include "screens.hpp"
 #include "sd_card.hpp"
 #include "sd_music.hpp"
+#include "sd_tags.hpp"
 #include "worker.hpp"
 
 namespace stackchan::app::nfc_ui {
@@ -42,6 +46,52 @@ SharedState* g_state = nullptr;
 constexpr const char* kFaces[] = {"Neutral", "Happy", "Sad", "Angry", "Doubt", "Sleepy"};
 constexpr const char* kPhrases[] = {"Good morning!", "Good night, sleep well", "I love you",
                                     "Time for bed",  "Welcome home!",          "Happy birthday!"};
+// Ask...: what the assistant is asked each time the card is tapped.
+struct Ask {
+    const char* label;
+    const char* request;
+};
+constexpr Ask kAsks[] = {
+    {"The weather", "What's the weather like today? Keep it short."},
+    {"A joke", "Tell me a short, kid-friendly joke."},
+    {"A short story", "Tell me a very short bedtime story, about a minute long."},
+    {"Date and time", "What's the date and the time right now?"},
+    {"A fun fact", "Tell me one surprising fun fact."},
+    {"Cheer me up", "Say something kind and encouraging to me."},
+};
+struct Colour {
+    const char* label;
+    const char* hex;
+};
+constexpr Colour kColours[] = {{"Red", "FF2020"},    {"Orange", "FF7A00"}, {"Yellow", "FFD000"}, {"Green", "20D040"},
+                               {"Blue", "2060FF"},   {"Purple", "9040FF"}, {"Pink", "FF50A0"},   {"White", "FFFFFF"}};
+constexpr const char* kNextPage = "\x01next"; // a list cell: the next page of the same list
+constexpr std::size_t kMaxSteps = 4;          // of a combo card
+
+std::string with(const char* kind, const char* key, const char* value)
+{
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "a", kind);
+    cJSON_AddStringToObject(o, key, value);
+    return nfc::json_of(o);
+}
+
+std::string with(const char* kind, const char* key, int value)
+{
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "a", kind);
+    cJSON_AddNumberToObject(o, key, value);
+    return nfc::json_of(o);
+}
+
+std::string light(const char* effect, const char* hex)
+{
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "a", "led");
+    cJSON_AddStringToObject(o, "e", effect);
+    if (hex != nullptr) cJSON_AddStringToObject(o, "c", hex);
+    return nfc::json_of(o);
+}
 
 std::string simple(const char* kind)
 {
@@ -83,6 +133,8 @@ public:
     void start_card(const std::string& action, bool write)
     {
         action_ = action;
+        steps_ = {action};
+        adding_ = false;
         write_ = write;
         from_list_ = false;
         nfc::arm(action_, nfc::describe(action_), write_);
@@ -100,6 +152,7 @@ public:
             last_done_ = false;
         } else {
             page_ = Page::Main; // a finished result isn't worth coming back to
+            adding_ = false;
         }
         resume_wait_ = false;
         mark_dirty();
@@ -146,7 +199,8 @@ public:
             screens::close_all();
             return;
         }
-        if (screens::hit_back(x, y) && (page_ != Page::Main || screens::has_below(*this))) {
+        if (screens::hit_back(x, y) && (page_ != Page::Main || adding_ || screens::has_below(*this))) {
+            if (on_back()) return;
             screens::back();
             return;
         }
@@ -161,7 +215,7 @@ public:
     // Back (the header, an edge swipe): a sub-page goes back to the main one.
     bool on_back() override
     {
-        if (page_ == Page::Main) return false;
+        if (page_ == Page::Main && !adding_) return false;
         back();
         return true;
     }
@@ -179,15 +233,28 @@ private:
         y = grid_y() + (i / 2) * (kBtnH + kGap);
     }
 
-    // Back goes where you came from: List -> Main, Confirm -> List or Main,
-    // Wait -> Confirm (cancelling the card).
+    // Back goes where you came from: List -> its parent list or Main,
+    // Confirm -> List or Main, Wait -> Confirm (cancelling the card). While
+    // adding a step, Main goes back to the card being made.
     void back()
     {
         if (page_ == Page::Wait) {
             nfc::cancel();
             page_ = Page::Confirm;
         } else if (page_ == Page::Confirm) {
-            page_ = from_list_ ? Page::List : Page::Main;
+            if (steps_.size() > 1) { // drop the last step, keep the rest
+                steps_.pop_back();
+                action_ = nfc::combine(steps_);
+            } else {
+                page_ = from_list_ ? Page::List : Page::Main;
+            }
+        } else if (page_ == Page::List && !parent_id_.empty()) {
+            const std::string id = parent_id_, title = parent_title_;
+            open_list(id, title);
+            return;
+        } else if (page_ == Page::Main && adding_) {
+            adding_ = false;
+            page_ = Page::Confirm;
         } else {
             page_ = Page::Main;
         }
@@ -206,7 +273,7 @@ private:
         screens::Header h;
         h.title = title;
         h.icon = "nfc";
-        h.back = page_ != Page::Main || screens::has_below(*this);
+        h.back = page_ != Page::Main || adding_ || screens::has_below(*this);
         screens::draw_header(cv, h);
     }
 
@@ -256,34 +323,27 @@ private:
 
     std::vector<Choice> main_choices() const
     {
-        const int face = std::clamp(g_state->expression.load(), 0, 5);
-        cJSON* f = cJSON_CreateObject();
-        cJSON_AddStringToObject(f, "a", "face");
-        cJSON_AddNumberToObject(f, "n", face);
-        std::vector<Choice> c = {
+        return {
             {"What's playing", now_playing_action(), ""},
-            {"Play music...", "", "music"},
-            {"Dance", simple("dance"), ""},
-            {"Wave & greet", simple("wave"), ""},
-            {std::string{"Face: "} + kFaces[face], nfc::json_of(f), ""},
+            {"Music...", "", "music"},
+            {"Videos...", "", "videos"},
+            {"Moves & faces...", "", "moves"},
+            {"Lights...", "", "lights"},
+            {"Say...", "", "phrases"},
+            {"Ask...", "", "ask"},
+            {"More...", "", "more"},
         };
-        if (nfc::hooks().choices != nullptr) {
-            for (auto& x : nfc::hooks().choices()) c.push_back(std::move(x));
-        }
-        c.push_back({"Say a phrase...", "", "phrases"});
-        c.push_back({"Open an app...", "", "apps"});
-        if (c.size() > kCells) c.resize(kCells);
-        return c;
     }
 
     // ---- main -----------------------------------------------------------------------
 
     void draw_main(avatar::RichCanvas& cv)
     {
-        header(cv, "NFC cards");
+        header(cv, adding_ ? "Add a step" : "NFC cards");
         buttons(cv, main_choices());
         const nfc::Status ns = nfc::status();
-        footer(cv, !ns.ready              ? "NFC reader not found"
+        footer(cv, adding_               ? "Pick what the card does next"
+                   : !ns.ready           ? "NFC reader not found"
                    : ns.last_uid.empty() ? "Pick what a card should do"
                                          : "Last card: " + ns.last_result);
     }
@@ -294,6 +354,7 @@ private:
         const int i = cell_at(x, y, choices.size());
         if (i < 0) return;
         const Choice& c = choices[static_cast<std::size_t>(i)];
+        parent_id_.clear();
         if (!c.list.empty()) return open_list(c.list, c.label);
         if (c.action.empty()) return notice("Play something first, then make its card");
         from_list_ = false;
@@ -311,12 +372,35 @@ private:
             while (!list_title_.empty() && list_title_.back() == '.') list_title_.pop_back();
             list_.clear();
             list_status_.clear();
+            list_page_ = 0;
             if (id == "phrases") {
-                for (const char* p : kPhrases) {
-                    cJSON* o = cJSON_CreateObject();
-                    cJSON_AddStringToObject(o, "a", "say");
-                    cJSON_AddStringToObject(o, "s", p);
-                    list_.push_back({p, nfc::json_of(o), ""});
+                for (const char* p : kPhrases) list_.push_back({p, with("say", "s", p), ""});
+            } else if (id == "ask") {
+                for (const Ask& a : kAsks) list_.push_back({a.label, with("ask", "s", a.request), ""});
+            } else if (id == "moves") {
+                list_.push_back({"Dance", simple("dance"), ""});
+                list_.push_back({"Wave & greet", simple("wave"), ""});
+                for (int f = 0; f < 6; ++f) list_.push_back({std::string{"Face: "} + kFaces[f], with("face", "n", f), ""});
+            } else if (id == "lights") {
+                list_.push_back({"Lights off", light("off", nullptr), ""});
+                list_.push_back({"Alive (its mood)", light("alive", nullptr), ""});
+                list_.push_back({"Rainbow", light("rainbow", nullptr), ""});
+                for (const Colour& c : kColours) list_.push_back({c.label, light("solid", c.hex), ""});
+            } else if (id == "volume") {
+                list_.push_back({"Quiet", with("vol", "v", 25), ""});
+                list_.push_back({"Medium", with("vol", "v", 55), ""});
+                list_.push_back({"Loud", with("vol", "v", 90), ""});
+            } else if (id == "my") {
+                for (const auto& m : nfc::saved()) list_.push_back({m.label, with("my", "i", m.id), ""});
+                if (list_.empty()) list_status_ = "None yet: make them on the robot's web page";
+            } else if (id == "more") {
+                list_.push_back({"Open an app...", "", "apps"});
+                list_.push_back({"Volume...", "", "volume"});
+                list_.push_back({"Pause / resume", with("media", "c", "pause"), ""});
+                list_.push_back({"Stop playing", with("media", "c", "stop"), ""});
+                list_.push_back({"My cards...", "", "my"});
+                if (nfc::hooks().choices != nullptr) {
+                    for (auto& x : nfc::hooks().choices()) list_.push_back(std::move(x));
                 }
             } else if (id == "apps") {
                 for (const auto& a : launcher::apps()) {
@@ -358,7 +442,18 @@ private:
                     out.push_back({e.name, play_action(sd_music::ref_for(std::string{sd::kMusic} + "/" + e.name), e.name), ""});
                 }
                 if (out.empty() || out.back().label == "Shuffle the SD card") status = "No folders in music/ yet";
-                else if (out.size() > kCells) status = "Albums deeper down: play one, then What's playing";
+            }
+        } else if (id == "videos") {
+            if (!sd::mounted() && !sd::mount()) {
+                status = "No SD card";
+            } else if (auto l = sd::list(sd::kVideos)) {
+                for (const auto& e : *l) {
+                    if (e.name.empty() || e.name[0] == '.') continue;
+                    if (!e.dir && !sd_music::tags::is_audio(e.name)) continue;
+                    const std::string name = e.dir ? e.name : e.name.substr(0, e.name.rfind('.'));
+                    out.push_back({name, play_action(sd_music::ref_for(std::string{sd::kVideos} + "/" + e.name), name), ""});
+                }
+                if (out.empty()) status = "No videos yet: copy them with tools/sd_push.py";
             }
         } else if (nfc::hooks().load_list != nullptr) {
             if (!nfc::hooks().load_list(id, out, status) && status.empty()) status = "Couldn't load that";
@@ -370,32 +465,77 @@ private:
         mark_dirty();
     }
 
+    // What the list page shows: all of a short list, else seven of it and
+    // "More >" (which comes round to the start again).
+    std::vector<Choice> visible_locked() const
+    {
+        if (list_.size() <= kCells) return list_;
+        const std::size_t per = kCells - 1;
+        const std::size_t from = std::min(list_page_ * per, list_.size() - 1);
+        std::vector<Choice> out(list_.begin() + static_cast<std::ptrdiff_t>(from),
+                                list_.begin() + static_cast<std::ptrdiff_t>(std::min(from + per, list_.size())));
+        out.resize(per); // empty cells keep "More >" in the last place
+        out.push_back({"More >", "", kNextPage});
+        return out;
+    }
+
     void draw_list(avatar::RichCanvas& cv)
     {
         std::lock_guard lock{list_mutex_};
         header(cv, list_title_.c_str());
-        buttons(cv, list_);
-        footer(cv, list_status_.empty() ? "Pick what a card should do" : list_status_);
+        const ui::Skin& sk = ui::skin();
+        const auto cells = visible_locked();
+        for (int i = 0; i < static_cast<int>(cells.size()) && i < kCells; ++i) {
+            if (cells[static_cast<std::size_t>(i)].label.empty()) continue;
+            int x, y;
+            grid(i, x, y);
+            sk.button(cv, x, y, kBtnW, kBtnH, cells[static_cast<std::size_t>(i)].label.c_str(), false);
+        }
+        const std::size_t pages = list_.size() <= kCells ? 1 : (list_.size() + kCells - 2) / (kCells - 1);
+        footer(cv, !list_status_.empty() ? list_status_
+                   : pages > 1           ? "Page " + std::to_string(list_page_ + 1) + " of " + std::to_string(pages)
+                                         : std::string{adding_ ? "Pick what the card does next" : "Pick what a card should do"});
     }
 
     void tap_list(int x, int y)
     {
-        std::string action;
+        Choice c;
+        std::string id, title;
         {
             std::lock_guard lock{list_mutex_};
-            const int i = cell_at(x, y, list_.size());
-            if (i >= 0) action = list_[static_cast<std::size_t>(i)].action;
+            const auto cells = visible_locked();
+            const int i = cell_at(x, y, cells.size());
+            if (i < 0 || cells[static_cast<std::size_t>(i)].label.empty()) return;
+            c = cells[static_cast<std::size_t>(i)];
+            if (c.list == kNextPage) {
+                const std::size_t pages = (list_.size() + kCells - 2) / (kCells - 1);
+                list_page_ = (list_page_ + 1) % pages;
+                mark_dirty();
+                return;
+            }
+            id = list_id_;
+            title = list_title_;
         }
-        if (action.empty()) return;
+        if (!c.list.empty()) { // a list inside a list (More > Volume): Back returns here
+            parent_id_ = id;
+            parent_title_ = title;
+            open_list(c.list, c.label);
+            return;
+        }
+        if (c.action.empty()) return;
         from_list_ = true;
-        choose(action);
+        choose(c.action);
     }
 
     // ---- confirm: write or link --------------------------------------------------------
 
+    // The card does this; while adding a step, this as well as what it had.
     void choose(const std::string& action)
     {
-        action_ = action;
+        if (adding_) steps_.push_back(action);
+        else steps_ = {action};
+        adding_ = false;
+        action_ = nfc::combine(steps_);
         page_ = Page::Confirm;
         mark_dirty();
     }
@@ -418,7 +558,8 @@ private:
             text(cv, nfc::hooks().link_hint, 6 + kBtnW + kGap + kBtnW / 2, choice_y() + kChoiceH + 10, kBtnW,
                  ui::Font::Body, ui::Ink::Dim);
         }
-        sk.button(cv, 6, kTryY, kW - 12, 42, "Try it now", false);
+        sk.button(cv, 6, kTryY, kBtnW, 42, "Try it now", false);
+        if (steps_.size() < kMaxSteps) sk.button(cv, 6 + kBtnW + kGap, kTryY, kBtnW, 42, "+ Add a step", false);
     }
 
     void tap_confirm(int x, int y)
@@ -431,9 +572,14 @@ private:
             last_done_ = false;
             page_ = Page::Wait;
             mark_dirty();
-        } else if (hit(x, y, 6, kTryY - 4, kW - 12, 46)) {
+        } else if (hit(x, y, 6, kTryY - 4, kBtnW, 46)) {
             screens::remove(*this); // show the face while it runs
             nfc::run_action(action_);
+        } else if (steps_.size() < kMaxSteps && hit(x, y, 6 + kBtnW + kGap, kTryY - 4, kBtnW, 46)) {
+            adding_ = true; // back to the grid: the next pick joins this card
+            parent_id_.clear();
+            page_ = Page::Main;
+            mark_dirty();
         }
     }
 
@@ -479,6 +625,7 @@ private:
             mark_dirty();
         } else if (hit(x, y, 6 + kBtnW + kGap, 186, kBtnW, 54)) {
             page_ = Page::Main;
+            adding_ = false;
             mark_dirty();
         }
     }
@@ -487,8 +634,12 @@ private:
     std::mutex list_mutex_;
     std::string list_id_, list_title_, list_status_;
     std::vector<Choice> list_;
+    std::size_t list_page_ = 0;               // list_mutex_
+    std::string parent_id_, parent_title_;    // the list this one was opened from, if any
     bool from_list_ = false;
-    std::string action_;
+    std::string action_;                      // what the card will do: steps_ combined
+    std::vector<std::string> steps_;          // a combo's steps, in order
+    bool adding_ = false;                     // picking another step for the card
     bool write_ = true;
     bool last_done_ = false;
     bool resume_wait_ = false; // hidden mid-wait: re-arm on show

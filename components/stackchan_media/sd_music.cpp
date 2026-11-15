@@ -117,8 +117,14 @@ void init(SharedState&, const Options& options)
                             },
                             "media"});
     launcher::register_app({"Videos", "SD card", rgb(200, 80, 110), [] { open_videos(); }, [] { return std::string{}; },
-                            "media"});
-    launcher::register_place({"player", "Now Playing", "media", [] { media_ui::open_player(); }});
+                            "videos", "videos"});
+    // Next to them, not at the end of the list: what's on, and the way back to it.
+    launcher::register_app({"Now Playing", "nothing yet", rgb(150, 100, 220), [] { media_ui::open_player(); },
+                            [] {
+                                const media::Status st = media::status();
+                                return st.state == media::State::Idle ? std::string{} : st.title;
+                            },
+                            "player", "player"});
 }
 
 } // namespace stackchan::app::sd_music

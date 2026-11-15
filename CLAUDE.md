@@ -192,7 +192,17 @@ lines from its README to `sdkconfig.defaults.cores3`; Server Bot excludes it
   `stackchan:{...}`; `roombot:{...}` cards still read.
 - A tier adds kinds / UID links / lists with `nfc::Hooks`; `run` is asked
   first, so it can take over a core kind (Roombot plays hub refs, `shuffle`
-  shuffles the hub's library).
+  shuffles the hub's library). Its `choices` show in the cards app's More list.
+- Combo cards are `{"a":"seq","s":[...]}` (speech steps run last; four steps
+  at most from the UIs). **My cards** are the user's own actions, kept in NVS
+  (`nfc::saved / save / remove`, 24 at most); `{"a":"my","i":id}` runs one,
+  and an action too big for the tag is written as that reference.
+- No source edits to customise: the web page's **NFC Cards** section
+  (`wifi_config_service/web/settings_wifi.html`) builds, tries, writes and
+  saves cards through `GET / POST /api/<tier>/nfc` (`nfc_remote.hpp`). The
+  page learns the tier from `GET /api/tier` (no token) and asks for the
+  remote token when one is set. New card kinds need: `run` + `describe_one`
+  in `nfc_cards.cpp`, a list entry in `nfc_screen.cpp`, a kind in the page.
 
 ## Theme art
 
@@ -361,6 +371,8 @@ listed in the README. Moved here from Server Bot's notes (the routes are `/api/<
   without saving: `POST /api/<tier>/theme {"name": "luna"}`
   (`"dark": true` holds Aqua in Graphite). Desktop icons / start-menu places
   come from the tier (`launcher::register_place`); Aqua shows two, Luna three.
+  The list launchers (Default, Terminal) leave out a place with the same
+  name as an app. Two apps sharing an icon need an `AppDef::id` each.
 - The LEDs launcher tile opens `led_screen` (pattern / colour / brightness,
   saved to NVS on each tap) instead of cycling patterns.
 - **Inner life** (`life.*`): energy (time of day, battery), arousal (recent

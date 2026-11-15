@@ -9,6 +9,7 @@
 
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <nvs.h>
 
 #include "actions.hpp"
 #include "app_launcher.hpp"
@@ -16,6 +17,7 @@
 #include "life.hpp"
 #include "media_player.hpp"
 #include "nfc_reader.hpp"
+#include "nfc_remote.hpp"
 #include "player_screen.hpp"
 #include "sd_music.hpp"
 #include "task_util.hpp"
@@ -61,14 +63,113 @@ void set_result(const std::string& r)
     g_status.last_result = r;
 }
 
+// ---- my cards (NVS) --------------------------------------------------------------
+
+constexpr const char* kNvsSpace = "nfc_cards";
+constexpr const char* kNvsKey = "my";
+
+std::mutex g_saved_mutex;
+std::vector<Saved> g_saved; // g_saved_mutex
+bool g_saved_loaded = false;
+
+void load_saved_locked()
+{
+    if (g_saved_loaded) return;
+    g_saved_loaded = true;
+    nvs_handle_t h;
+    if (nvs_open(kNvsSpace, NVS_READONLY, &h) != ESP_OK) return;
+    std::size_t len = 0;
+    if (nvs_get_blob(h, kNvsKey, nullptr, &len) == ESP_OK && len > 0 && len < 32 * 1024) {
+        std::string buf(len, '\0');
+        if (nvs_get_blob(h, kNvsKey, buf.data(), &len) == ESP_OK) {
+            cJSON* arr = cJSON_ParseWithLength(buf.data(), len);
+            const cJSON* e = nullptr;
+            cJSON_ArrayForEach(e, arr)
+            {
+                Saved s{num(e, "i", 0), str(e, "l"), str(e, "a")};
+                if (s.id > 0 && !s.action.empty()) g_saved.push_back(std::move(s));
+            }
+            cJSON_Delete(arr);
+        }
+    }
+    nvs_close(h);
+}
+
+bool store_saved_locked()
+{
+    cJSON* arr = cJSON_CreateArray();
+    for (const Saved& s : g_saved) {
+        cJSON* e = cJSON_CreateObject();
+        cJSON_AddNumberToObject(e, "i", s.id);
+        cJSON_AddStringToObject(e, "l", s.label.c_str());
+        cJSON_AddStringToObject(e, "a", s.action.c_str());
+        cJSON_AddItemToArray(arr, e);
+    }
+    const std::string out = json_of(arr);
+    nvs_handle_t h;
+    if (nvs_open(kNvsSpace, NVS_READWRITE, &h) != ESP_OK) return false;
+    const bool ok = nvs_set_blob(h, kNvsKey, out.data(), out.size()) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+std::string saved_action(int id)
+{
+    std::lock_guard lock{g_saved_mutex};
+    load_saved_locked();
+    for (const Saved& s : g_saved) {
+        if (s.id == id) return s.action;
+    }
+    return {};
+}
+
 // ---- actions ---------------------------------------------------------------------
 
-void run(const cJSON* a)
+bool spoken(const cJSON* a)
 {
-    life::note(life::Event::Touch); // someone tapped a card
+    const std::string kind = str(a, "a");
+    return kind == "say" || kind == "ask";
+}
+
+void run(const cJSON* a, int depth = 0)
+{
+    if (depth == 0) life::note(life::Event::Touch); // someone tapped a card
     if (g_hooks.run != nullptr && g_hooks.run(a)) return;
     const std::string kind = str(a, "a");
-    if (kind == "play") {
+    if (kind == "seq") {
+        if (depth > 2) return;
+        // Speech last: music or a dance starting must not cut it off.
+        const cJSON* steps = cJSON_GetObjectItemCaseSensitive(a, "s");
+        const cJSON* s = nullptr;
+        cJSON_ArrayForEach(s, steps)
+        {
+            if (!spoken(s)) run(s, depth + 1);
+        }
+        cJSON_ArrayForEach(s, steps)
+        {
+            if (spoken(s)) {
+                run(s, depth + 1);
+                break; // one request at a time: the assistant takes the first
+            }
+        }
+    } else if (kind == "my") {
+        if (depth > 2) return;
+        const std::string act = saved_action(num(a, "i", 0));
+        cJSON* inner = act.empty() ? nullptr : cJSON_Parse(act.c_str());
+        if (inner == nullptr) {
+            g_state->set_balloon_text("That card belongs to another robot (or was deleted)", 4000);
+            return;
+        }
+        run(inner, depth + 1);
+        cJSON_Delete(inner);
+    } else if (kind == "vol") {
+        media::set_volume(std::clamp(num(a, "v", 60), 0, 100) * 255 / 100);
+    } else if (kind == "media") {
+        const std::string c = str(a, "c");
+        if (c == "stop") media::stop();
+        else if (c == "next") media::next();
+        else if (c == "pause" && media::active()) media::toggle_pause();
+    } else if (kind == "play") {
         const std::string ref = str(a, "r"), query = str(a, "q");
         const bool shuffle = num(a, "x", 0) != 0;
         worker::submit([ref, query, shuffle] {
@@ -81,7 +182,7 @@ void run(const cJSON* a)
                 auto queue = sd_music::search(query, title, why);
                 ok = !queue.empty();
                 if (ok) {
-                    media::play(std::move(queue), 0, -1, false);
+                    media::play(std::move(queue), 0, -1, true); // true: a video shows its picture
                     media_ui::open_player();
                 }
             }
@@ -157,18 +258,32 @@ void handle_card(const reader::Card& card)
     if (armed) {
         std::string why;
         bool ok;
+        bool kept = false; // too big for the card: saved here, the card points to it
         if (write && !card.identified) {
             ok = false;
             why = "Couldn't read the card - try again";
         } else if (write) {
             ok = reader::write_text(std::string{kPrefix} + action, why);
+            if (!ok && (why.rfind("Card too small", 0) == 0 || why.rfind("Action too big", 0) == 0)) {
+                // Too much for this card: keep the action here (My cards) and
+                // write a short reference to it instead.
+                std::string keep_why;
+                const int id = save(0, label, action, keep_why);
+                if (id > 0) {
+                    ok = reader::write_text(std::string{kPrefix} + "{\"a\":\"my\",\"i\":" + std::to_string(id) + "}", why);
+                    kept = ok;
+                    if (!ok) (void)remove(id);
+                }
+            }
         } else if (g_hooks.link != nullptr) {
             ok = g_hooks.link(card.uid, action, label, why);
         } else {
             ok = false;
             why = "This robot can only write cards";
         }
-        finish_arm(ok, ok ? (write ? "Written! This card now: " : "Linked! This card now: ") + describe(action) : why);
+        finish_arm(ok, ok ? (write ? "Written! This card now: " : "Linked! This card now: ") + describe(action) +
+                                    (kept ? " (too long for the card: kept in My cards, so it works on this robot only)" : "")
+                              : why);
         set_result(ok ? "programmed" : why);
         return;
     }
@@ -247,6 +362,7 @@ void init(SharedState& state, const Hooks& hooks)
 {
     g_state = &state;
     g_hooks = hooks;
+    remote_init(state); // GET / POST /api/<tier>/nfc: the web page's NFC cards section
     (void)spawn_task(task, "nfc", 10240, nullptr, 2, 0);
 }
 
@@ -259,22 +375,107 @@ void run_action(const std::string& json)
 {
     cJSON* a = cJSON_Parse(json.c_str());
     if (a == nullptr) return;
-    run(a);
+    run(a, 0);
     cJSON_Delete(a);
 }
 
-std::string describe(const std::string& json)
+std::vector<Saved> saved()
 {
-    cJSON* a = cJSON_Parse(json.c_str());
-    if (a == nullptr) return "?";
-    std::string out = g_hooks.describe != nullptr ? g_hooks.describe(a) : std::string{};
-    if (!out.empty()) {
-        cJSON_Delete(a);
-        return out;
+    std::lock_guard lock{g_saved_mutex};
+    load_saved_locked();
+    return g_saved;
+}
+
+int save(int id, const std::string& label, const std::string& action, std::string& why)
+{
+    cJSON* parsed = cJSON_Parse(action.c_str());
+    const bool valid = cJSON_IsObject(parsed) && !str(parsed, "a").empty();
+    cJSON_Delete(parsed);
+    if (!valid || action.size() > kMaxActionBytes) {
+        why = valid ? "That's too much for one card" : "Not a card action";
+        return 0;
     }
+    // Before the lock: describing a card may read the saved ones.
+    const std::string name = (label.empty() ? describe(action) : label).substr(0, 40);
+    std::lock_guard lock{g_saved_mutex};
+    load_saved_locked();
+    auto it = std::find_if(g_saved.begin(), g_saved.end(), [id](const Saved& s) { return s.id == id; });
+    if (id > 0 && it != g_saved.end()) {
+        it->label = name;
+        it->action = action;
+    } else {
+        if (g_saved.size() >= kMaxSaved) {
+            why = "My cards is full: delete one first";
+            return 0;
+        }
+        id = 1;
+        for (const Saved& s : g_saved) id = std::max(id, s.id + 1);
+        g_saved.push_back({id, name, action});
+    }
+    if (!store_saved_locked()) {
+        why = "Couldn't save it";
+        return 0;
+    }
+    return id;
+}
+
+bool remove(int id)
+{
+    std::lock_guard lock{g_saved_mutex};
+    load_saved_locked();
+    const auto n = std::erase_if(g_saved, [id](const Saved& s) { return s.id == id; });
+    return n > 0 && store_saved_locked();
+}
+
+std::string combine(const std::vector<std::string>& steps)
+{
+    if (steps.size() == 1) return steps.front();
+    cJSON* arr = cJSON_CreateArray();
+    for (const std::string& s : steps) {
+        cJSON* a = cJSON_Parse(s.c_str());
+        if (a == nullptr) continue;
+        if (str(a, "a") == "seq") { // flatten
+            cJSON* inner = cJSON_DetachItemFromObjectCaseSensitive(a, "s");
+            while (cJSON* x = cJSON_DetachItemFromArray(inner, 0)) cJSON_AddItemToArray(arr, x);
+            cJSON_Delete(inner);
+            cJSON_Delete(a);
+        } else {
+            cJSON_AddItemToArray(arr, a);
+        }
+    }
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "a", "seq");
+    cJSON_AddItemToObject(o, "s", arr);
+    return json_of(o);
+}
+
+namespace {
+
+std::string describe_one(const cJSON* a)
+{
+    std::string out = g_hooks.describe != nullptr ? g_hooks.describe(a) : std::string{};
+    if (!out.empty()) return out;
     static const char* const kFaces[] = {"Neutral", "Happy", "Sad", "Angry", "Doubt", "Sleepy"};
     const std::string kind = str(a, "a");
-    if (kind == "play") {
+    if (kind == "seq") {
+        const cJSON* s = nullptr;
+        cJSON_ArrayForEach(s, cJSON_GetObjectItemCaseSensitive(a, "s"))
+        {
+            out += (out.empty() ? "" : " + ") + describe_one(s);
+        }
+        if (out.empty()) out = "?";
+    } else if (kind == "my") {
+        const int id = num(a, "i", 0);
+        out = "?";
+        for (const Saved& s : saved()) {
+            if (s.id == id) out = s.label;
+        }
+    } else if (kind == "vol") {
+        out = "Volume " + std::to_string(std::clamp(num(a, "v", 60), 0, 100)) + "%";
+    } else if (kind == "media") {
+        const std::string c = str(a, "c");
+        out = c == "stop" ? "Stop playing" : c == "next" ? "Next song" : "Pause / resume";
+    } else if (kind == "play") {
         out = std::string{num(a, "x", 0) != 0 ? "Shuffle: " : "Play: "} + (!str(a, "t").empty() ? str(a, "t") : !str(a, "q").empty() ? str(a, "q") : str(a, "r"));
     } else if (kind == "shuffle") {
         out = "Shuffle music";
@@ -285,7 +486,7 @@ std::string describe(const std::string& json)
     } else if (kind == "face") {
         out = std::string{"Face: "} + kFaces[std::clamp(num(a, "n", 0), 0, 5)];
     } else if (kind == "led") {
-        out = "Lights on the back: " +
+        out = "Lights: " +
               (!str(a, "e").empty() ? str(a, "e") : !str(a, "th").empty() ? str(a, "th") : "#" + str(a, "c"));
     } else if (kind == "app") {
         out = "Open " + str(a, "n");
@@ -296,6 +497,16 @@ std::string describe(const std::string& json)
     } else {
         out = "?";
     }
+    return out;
+}
+
+} // namespace
+
+std::string describe(const std::string& json)
+{
+    cJSON* a = cJSON_Parse(json.c_str());
+    if (a == nullptr) return "?";
+    std::string out = describe_one(a);
     cJSON_Delete(a);
     return out;
 }

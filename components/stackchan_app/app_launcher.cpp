@@ -90,12 +90,18 @@ bool same(const char* a, const std::string& b)
     return true;
 }
 
+// An app's id: its own, else its icon's name.
+const char* id_of(const AppDef& a)
+{
+    return a.id != nullptr && a.id[0] != '\0' ? a.id : a.icon;
+}
+
 } // namespace
 
 bool open_id(const std::string& id)
 {
     for (const AppDef& a : g_apps) {
-        if ((same(a.icon, id) || same(a.label, id)) && a.action) {
+        if ((same(id_of(a), id) || same(a.label, id)) && a.action) {
             screens::close_all();
             a.action();
             return true;
@@ -115,7 +121,9 @@ std::vector<std::string> app_ids()
 {
     std::vector<std::string> out;
     for (const AppDef& a : g_apps) {
-        if (a.icon != nullptr && a.icon[0] != '\0') out.emplace_back(a.icon);
+        const char* id = id_of(a);
+        if (id == nullptr || id[0] == '\0') continue;
+        if (std::find(out.begin(), out.end(), id) == out.end()) out.emplace_back(id);
     }
     return out;
 }
@@ -124,7 +132,8 @@ std::vector<AppInfo> apps()
 {
     std::vector<AppInfo> out;
     for (const AppDef& a : g_apps) {
-        if (a.icon != nullptr && a.icon[0] != '\0') out.push_back({a.icon, a.label != nullptr ? a.label : a.icon});
+        const char* id = id_of(a);
+        if (id != nullptr && id[0] != '\0') out.push_back({id, a.label != nullptr ? a.label : id});
     }
     return out;
 }
