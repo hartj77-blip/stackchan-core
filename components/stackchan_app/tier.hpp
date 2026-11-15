@@ -32,6 +32,10 @@ struct Hooks {
     // Bearer token the remote API asks for; nullptr or "" = the core's
     // CONFIG_STACKCHAN_REMOTE_TOKEN (empty = open to the LAN).
     const char* remote_token = nullptr;
+    // The web page may get that token by a tap on Allow on the robot's screen
+    // (/api/pair). False where the token opens more than the robot (Server Bot's
+    // is its desk's): the page then asks for it to be typed.
+    bool pairing = true;
 
     // After the core's screens are set up and before the launcher's own apps
     // (Head, LEDs, Settings) are registered: init the tier's modules and

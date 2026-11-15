@@ -839,6 +839,7 @@ esp_err_t h_pair_post(httpd_req_t* req)
 {
     httpd_resp_set_type(req, "application/json");
     if (token().empty()) return httpd_resp_sendstr(req, R"({"ok":true,"state":"open"})");
+    if (!tier::get().pairing) return httpd_resp_sendstr(req, R"({"ok":true,"state":"typed"})"); // this tier wants it typed
     std::string id;
     {
         std::lock_guard lock{g_pair_mu};

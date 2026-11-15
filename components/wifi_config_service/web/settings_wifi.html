@@ -1371,6 +1371,11 @@ async function pairBrowser() {
   try {
     const start = await (await fetch('/api/pair', { method: 'POST' })).json();
     if (start.state === 'open') { unlocked(''); return; }
+    if (start.state === 'typed') { // this firmware doesn't hand its token out
+      say("This robot's token has to be typed: open \"Or type the remote token\" below.");
+      document.querySelector('#unlock details').open = true;
+      return;
+    }
     say("Now tap Allow on the robot's screen...");
     for (let i = 0; i < 50; i++) {
       await new Promise(r => setTimeout(r, 1000));
