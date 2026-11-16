@@ -31,7 +31,7 @@ int lay_out(Canvas& cv, const ReadingView& v, const lgfx::IFont* f, F&& place)
     cv.setTextSize(1);
     const int lh = detail::line_height(f), gap = lh / 8, space = std::max(4, static_cast<int>(cv.textWidth(" ")));
     const int x0 = v.area.x + kPad, x1 = v.area.x + v.area.w - kPad;
-    int x = x0, y = v.area.y + 4;
+    int x = x0, y = v.area.y + 12;
     for (std::size_t i = 0; i < v.words.size(); ++i) {
         const int w = cv.textWidth(v.words[i].c_str());
         if (x > x0 && x + w > x1) {
