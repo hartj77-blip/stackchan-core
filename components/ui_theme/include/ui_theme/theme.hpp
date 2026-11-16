@@ -396,6 +396,10 @@ public:
     // The read-along word centred in r, as big as fits (a long one gets a
     // smaller font, then breaks at a hyphen). The players call it.
     virtual void player_word(Canvas& cv, Rect r, const std::string& word, Rgb ink) const;
+    // A read-along book with its controls hidden: the word alone on the whole
+    // screen, the state (Paused...) small under it, a thin progress line at
+    // the bottom. No targets: a tap anywhere brings the player back.
+    virtual void player_words(Canvas& cv, const PlayerView& v) const;
     virtual void clock(Canvas& cv, const ClockView& v, ClockHits& hits) const;
     virtual void camera(Canvas& cv, const CameraView& v, CameraHits& hits) const;
     virtual void gallery(Canvas& cv, const GalleryView& v, GalleryHits& hits) const;

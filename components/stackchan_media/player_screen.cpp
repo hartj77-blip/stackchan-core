@@ -327,12 +327,25 @@ public:
                 dirty = true;
             }
         }
+        // While it reads on, the controls step aside after a few seconds and
+        // the word has the screen; a tap brings them back.
+        const bool hidden = words_hidden(st, now);
+        if (hidden != hidden_was_) {
+            hidden_was_ = hidden;
+            dirty = true;
+        }
         // Audio (or an error): a static page, refreshed twice a second.
         if (!dirty && now - last_status_ms_ < 500) return false;
         last_status_ms_ = now;
         const auto* cover =
             st.ref.empty() || words ? nullptr : media::cover(st.ref, kCover, [this] { mark_dirty(); });
         ui::PlayerView v = view(st, false);
+        if (hidden) {
+            ui::skin().player_words(cv, v);
+            if (vol) level_meter(cv);
+            if (toast) ui::skin().notice(cv, toast_);
+            return true;
+        }
         if (cover != nullptr) {
             v.cover = cover->data();
             v.cover_len = cover->size();
@@ -358,6 +371,10 @@ public:
         }
 
         if (st.video && overlay_until_ <= now_ms()) { // first tap on a film: just the controls
+            show_overlay();
+            return;
+        }
+        if (words_hidden(st, now_ms())) { // the same on a read-along book
             show_overlay();
             return;
         }
@@ -590,6 +607,7 @@ private:
         if (view_ != View::Player || !hits_.seek.hit(x, y)) return false;
         const media::Status st = media::status();
         if (st.duration_ms == 0 || st.state == media::State::Error) return false;
+        if (words_hidden(st, now_ms())) return false;
         return !st.video || overlay_until_ > now_ms(); // hidden controls: a tap shows them
     }
     std::uint32_t ms_at(int x) const
@@ -1086,6 +1104,13 @@ private:
     {
         return st.readalong && !words_off_ && !st.video && st.state != media::State::Error;
     }
+    // The word alone, controls hidden: reading on, untouched for a few
+    // seconds (paused or loading keeps the controls up).
+    bool words_hidden(const media::Status& st, std::uint32_t now) const
+    {
+        return word_mode(st) && view_ == View::Player && st.state == media::State::Playing && !scrubbing_ &&
+               !pressed_ && now >= overlay_until_;
+    }
 
     std::vector<std::uint8_t> frame_;
     ui::PlayerHits hits_; // where the skin drew the player's targets (render task writes, taps read)
@@ -1113,6 +1138,7 @@ private:
     std::string sub_was_;
     std::string word_;          // the read-along word on screen
     bool words_off_ = false;    // tapped away from the word view (kept until reboot)
+    bool hidden_was_ = false;   // the word alone, last time drawn
     static constexpr std::uint32_t kWordHoldMs = 1500;
     std::uint32_t last_head_ms_ = 0;
     const char* toast_ = "";

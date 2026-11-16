@@ -417,6 +417,25 @@ void Skin::player_word(Canvas& cv, Rect r, const std::string& word, Rgb ink) con
     detail::draw_word(cv, r, word, ink, {detail::kWord44, detail::kAquaB26, detail::kAquaB15});
 }
 
+void Skin::player_words(Canvas& cv, const PlayerView& v) const
+{
+    constexpr int kLineH = 4, kLineY = kH - 10, kLineX = 20;
+    const Rgb bg = ink(Ink::Bg), dim = ink(Ink::Border);
+    cv.fillScreen(c(cv, bg.r, bg.g, bg.b));
+    player_word(cv, Rect{8, 24, kW - 16, kH - 72}, v.word, ink(Ink::Text));
+    if (!v.info.empty()) {
+        const Rgb ic = ink(v.info_level == Level::Crit ? Ink::Crit : Ink::Warn);
+        put(cv, font(Font::Body), v.info.c_str(), kW / 2, kH - 34, ic, lgfx::textdatum_t::middle_center);
+    }
+    const int w = kW - 2 * kLineX;
+    cv.fillRoundRect(kLineX, kLineY, w, kLineH, kLineH / 2, c(cv, dim.r, dim.g, dim.b));
+    if (v.dur_ms > 0) {
+        const int done = static_cast<int>(std::uint64_t(std::min(v.pos_ms, v.dur_ms)) * w / v.dur_ms);
+        const Rgb a = ink(Ink::Accent);
+        if (done > 0) cv.fillRoundRect(kLineX, kLineY, std::max(done, kLineH), kLineH, kLineH / 2, c(cv, a.r, a.g, a.b));
+    }
+}
+
 // ---- the player ------------------------------------------------------------------
 //   [<]  Track 3 of 12 - Sleep 14m   [...][X]
 //   [cover]  Title, two lines / Artist / Album or state
