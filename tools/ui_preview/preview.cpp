@@ -266,12 +266,47 @@ int main(int argc, char** argv)
             v.volume = 70;
             v.has_back = true;
             ui::PlayerHits h;
-            if (alone) s.player_words(cv, v); // the controls hidden while it reads on
-            else s.player(cv, v, h);
+            (void)alone;
+            s.player(cv, v, h);
         };
         shot("36_player_word", [&] { words("statue", false); });
-        shot("39_player_word_alone", [&] { words("statue", false, true); });
-        shot("39b_player_word_alone_long", [&] { words("\"Tut-tut-tut-sanctimoniousness", false, true); });
+        // The reading page (controls hidden): the reader's size, colours, type.
+        auto reading = [&](ui::ReadColors col, bool serif, int size, bool lines, const char* info = "") {
+            ui::ReadingView r;
+            r.colors = col;
+            r.serif = serif;
+            r.size = size;
+            r.lines = lines;
+            r.word = "statue";
+            const char* text = "They rode out on the old road from the ranch and the horses stepped along in the "
+                               "dark and the boy watched the stars come up over the ridge like";
+            std::string w;
+            for (const char* p = text;; ++p) {
+                if (*p == ' ' || *p == 0) {
+                    if (!w.empty()) {
+                        r.words.push_back(w);
+                        if (lines && !ui::reading_fits(cv, r)) {
+                            r.words.pop_back();
+                            break;
+                        }
+                    }
+                    w.clear();
+                    if (*p == 0) break;
+                } else {
+                    w += *p;
+                }
+            }
+            r.info = info;
+            r.pos_ms = 1800000;
+            r.dur_ms = 36000000;
+            ui::draw_reading(cv, r);
+        };
+        shot("39_read_word_theme_m", [&] { reading(ui::ReadColors::Theme, false, 1, false); });
+        shot("39b_read_word_candle_serif_l", [&] { reading(ui::ReadColors::Candle, true, 2, false); });
+        shot("39c_read_word_red_xl", [&] { reading(ui::ReadColors::Red, false, 3, false); });
+        shot("39d_read_lines_night_m", [&] { reading(ui::ReadColors::Night, false, 1, true); });
+        shot("39e_read_lines_paper_serif_s", [&] { reading(ui::ReadColors::Paper, true, 0, true, "Paused"); });
+        shot("39f_read_lines_theme_l", [&] { reading(ui::ReadColors::Theme, false, 2, true); });
         shot("37_player_word_long", [&] { words("\"Tut-tut-tut-sanctimoniousness", false); });
         shot("38_player_word_paused", [&] { words("Karamazov,", true); });
         auto clock = [&](bool analog, bool night, bool ambient) {

@@ -39,4 +39,15 @@ gen ui_luna_clock DejaVuSansCondensed-Bold.ttf 44 4 "$CLK"
 # The read-along player's one big word (condensed: long words still fit).
 gen ui_word_44 DejaVuSansCondensed-Bold.ttf 44 4 "0x20-0x7E"
 gen ui_term_48 unscii-16.ttf 48 1 "0x20-0x7E"
+# The read-along reading page: the reader's size ladder 22 / 30 / 44 / 60 / 80
+# in Sans (the word font above is its 44) and Serif (to 60). The big ones are
+# 2 bpp: at that size four shades of edge look the same and take half the flash.
+gen ui_read_sans_22 DejaVuSansCondensed-Bold.ttf 22 4 "0x20-0x7E"
+gen ui_read_sans_30 DejaVuSansCondensed-Bold.ttf 30 4 "0x20-0x7E"
+gen ui_read_sans_60 DejaVuSansCondensed-Bold.ttf 60 2 "0x20-0x7E"
+gen ui_read_sans_80 DejaVuSansCondensed-Bold.ttf 80 2 "0x20-0x7E"
+gen ui_read_serif_22 DejaVuSerifCondensed-Bold.ttf 22 4 "0x20-0x7E"
+gen ui_read_serif_30 DejaVuSerifCondensed-Bold.ttf 30 4 "0x20-0x7E"
+gen ui_read_serif_44 DejaVuSerifCondensed-Bold.ttf 44 2 "0x20-0x7E"
+gen ui_read_serif_60 DejaVuSerifCondensed-Bold.ttf 60 2 "0x20-0x7E"
 ls -la "$OUT"

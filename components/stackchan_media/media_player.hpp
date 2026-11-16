@@ -123,4 +123,19 @@ const std::vector<std::uint8_t>* art(const std::string& ref, std::function<void(
 // stay up through the pause between sentences).
 std::string current_subtitle(std::uint32_t hold_ms = 0);
 
+// Read-along: the words spoken so far that started at or after from_ms,
+// oldest first (the last ~32 and those queued up to now).
+struct Word {
+    std::uint32_t start_ms;
+    std::string text;
+};
+std::vector<Word> spoken_words(std::uint32_t from_ms);
+
+// A read-along book's chapters (none for anything else). chapter_at = the
+// one playing at `ms`, -1 before the first.
+std::size_t chapter_count();
+std::uint32_t chapter_start(std::size_t i);
+std::string chapter_title(std::size_t i);
+int chapter_at(std::uint32_t ms);
+
 } // namespace stackchan::app::media

@@ -8,6 +8,7 @@ idf_component_register(
         "media_remote.cpp"
         "media_tools.cpp"
         "player_screen.cpp"
+        "reading.cpp"
         "sd_avi.cpp"
         "sd_browser.cpp"
         "sd_m4a.cpp"
@@ -24,6 +25,7 @@ idf_component_register(
         M5GFX
         esp_timer
         esp_wifi
+        nvs_flash
         espressif__esp_audio_codec
         espressif__esp32-camera
         espressif__esp_jpeg

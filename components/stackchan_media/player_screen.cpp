@@ -15,6 +15,7 @@
 #include <esp_timer.h>
 
 #include "media_player.hpp"
+#include "reading.hpp"
 #include "screens.hpp"
 #include "settings_screen.hpp"
 
@@ -317,35 +318,50 @@ public:
             return true;
         }
 
-        // A read-along book: the spoken word, redrawn the moment it changes.
-        // It stays up through the short pause between sentences.
+        // A read-along book: the reading page in the reader's own look
+        // (reading.hpp), redrawn the moment the word changes. While it reads
+        // on, the controls step aside after a few seconds and the page has
+        // the screen; a tap brings them back, drawn over it as over a film.
         const bool words = word_mode(st);
-        if (words) {
-            std::string w = media::current_subtitle(kWordHoldMs);
-            if (w != word_) {
-                word_ = std::move(w);
-                dirty = true;
-            }
-        }
-        // While it reads on, the controls step aside after a few seconds and
-        // the word has the screen; a tap brings them back.
         const bool hidden = words_hidden(st, now);
         if (hidden != hidden_was_) {
             hidden_was_ = hidden;
             dirty = true;
         }
+        if (words) {
+            const reading::Prefs rp = reading::prefs();
+            if (rp.colors != prefs_.colors || rp.serif != prefs_.serif || rp.size != prefs_.size ||
+                rp.lines != prefs_.lines) {
+                prefs_ = rp;
+                page_.clear();
+                dirty = true;
+            }
+            std::string w = media::current_subtitle(kWordHoldMs);
+            if (w != word_) {
+                word_ = std::move(w);
+                dirty = true;
+            }
+            if (prefs_.lines && update_page(cv, st)) dirty = true;
+            if (!dirty && now - last_status_ms_ < 500) return false;
+            last_status_ms_ = now;
+            draw_reading_page(cv, st, hidden);
+            if (!hidden) {
+                ui::PlayerView v = view(st, true); // the controls only, over the page
+                if (const int ch = media::chapter_at(st.position_ms); ch >= 0) {
+                    v.title = media::chapter_title(static_cast<std::size_t>(ch));
+                }
+                ui::skin().player(cv, v, hits_);
+            }
+            if (sheet) draw_sheet(cv, st);
+            else if (vol) level_meter(cv);
+            if (toast && !sheet) ui::skin().notice(cv, toast_);
+            return true;
+        }
         // Audio (or an error): a static page, refreshed twice a second.
         if (!dirty && now - last_status_ms_ < 500) return false;
         last_status_ms_ = now;
-        const auto* cover =
-            st.ref.empty() || words ? nullptr : media::cover(st.ref, kCover, [this] { mark_dirty(); });
+        const auto* cover = st.ref.empty() ? nullptr : media::cover(st.ref, kCover, [this] { mark_dirty(); });
         ui::PlayerView v = view(st, false);
-        if (hidden) {
-            ui::skin().player_words(cv, v);
-            if (vol) level_meter(cv);
-            if (toast) ui::skin().notice(cv, toast_);
-            return true;
-        }
         if (cover != nullptr) {
             v.cover = cover->data();
             v.cover_len = cover->size();
@@ -435,7 +451,11 @@ public:
             mark_dirty();
             return;
         }
-        if (st.video && y < hits_.panel_y) overlay_until_ = 0; // tap on the picture hides the controls
+        // A tap on the picture (or a book's page) hides the controls.
+        if ((st.video || word_mode(st)) && y < hits_.panel_y && st.state == media::State::Playing) {
+            overlay_until_ = 0;
+            mark_dirty();
+        }
     }
 
     // Touch the head: pause (and so hand the mic back to the assistant) or resume.
@@ -483,6 +503,7 @@ public:
         if (view_ != View::Player || adx <= ady) return;
         const media::Status st = media::status();
         if (st.video) media::seek_relative(dx < 0 ? 30000 : -10000);
+        else if (st.readalong && media::chapter_count() > 0) reading::step_chapter(dx < 0 ? 1 : -1); // a page turn
         else if (dx < 0) media::next();
         else media::previous();
         show_overlay();
@@ -802,13 +823,26 @@ private:
     //   [ |<     Previous  ][ >|     Next      ]   (video / spoken: the player has skips)
     //   [ i      Details   ][ []     Stop      ]
     // Tiles fill two columns in this order; missing ones close up.
-    enum class Tile { Favorite, Sleep, Prev, Next, Details, Stop };
+    // A read-along book has its own: Text (the page's look), Chapters, and
+    // chapter skips instead of the queue's.
+    enum class Tile { Favorite, Sleep, Prev, Next, Details, Stop, Text, Chapters, PrevCh, NextCh };
     static bool more_has_skips(const media::Status& st) { return controls(st)[0] != Act::Prev; }
     static bool has_sleep() { return media::hooks().sleep_minutes != nullptr && media::hooks().set_sleep != nullptr; }
     static int sleep_minutes() { return has_sleep() ? media::hooks().sleep_minutes() : 0; }
     static std::vector<Tile> more_tiles(const media::Status& st)
     {
         std::vector<Tile> t;
+        if (st.readalong && !st.video) { // a book
+            t.push_back(Tile::Text);
+            if (media::chapter_count() > 0) {
+                t.push_back(Tile::Chapters);
+                t.push_back(Tile::PrevCh);
+                t.push_back(Tile::NextCh);
+            }
+            if (has_sleep()) t.push_back(Tile::Sleep);
+            t.push_back(Tile::Stop);
+            return t;
+        }
         const bool fav = media::can_favorite(), sleep = has_sleep();
         if (fav) t.push_back(Tile::Favorite);
         if (sleep) t.push_back(Tile::Sleep);
@@ -866,6 +900,28 @@ private:
                 draw_tile(cv, col, row, "Next", ui::Glyph::Next, false, st.queue_index + 1 < st.queue_size);
                 break;
             case Tile::Details: draw_tile(cv, col, row, "Details", ui::Glyph::Info); break;
+            case Tile::Text: {
+                static const char* const kSize[] = {"S", "M", "L", "XL"};
+                static const char* const kCol[] = {"Theme", "Night", "Candle", "Paper", "Red"};
+                const reading::Prefs p = reading::prefs();
+                const std::string sub = std::string(kSize[p.size]) + " - " + kCol[static_cast<int>(p.colors)] +
+                                        (p.lines ? " - Lines" : "");
+                draw_tile(cv, col, row, "Text", ui::Glyph::None, false, true, false, sub.c_str());
+                break;
+            }
+            case Tile::Chapters: {
+                const int ch = media::chapter_at(st.position_ms);
+                const std::string sub = std::to_string(std::max(ch, 0) + 1) + " of " +
+                                        std::to_string(media::chapter_count());
+                draw_tile(cv, col, row, "Chapters", ui::Glyph::Folder, false, true, false, sub.c_str());
+                break;
+            }
+            case Tile::PrevCh: draw_tile(cv, col, row, "Chapter", ui::Glyph::Prev, false, true, false, "Previous"); break;
+            case Tile::NextCh: {
+                const bool more = media::chapter_at(st.position_ms) + 1 < static_cast<int>(media::chapter_count());
+                draw_tile(cv, col, row, "Chapter", ui::Glyph::Next, false, more, false, "Next");
+                break;
+            }
             case Tile::Stop: // the one thing here that ends playback asks twice
                 draw_tile(cv, col, row, stop_confirm_ms_ != 0 ? "Tap again" : "Stop", ui::Glyph::Stop, false, true, true);
                 break;
@@ -907,6 +963,16 @@ private:
             if (st.queue_index + 1 < st.queue_size) media::next();
             break;
         case Tile::Details: set_view(View::Details); return;
+        case Tile::Text:
+            set_view(View::Player); // back here from Text, to see the new look
+            screens::push(reading::text_screen());
+            return;
+        case Tile::Chapters:
+            set_view(View::Player);
+            screens::push(reading::chapters_screen());
+            return;
+        case Tile::PrevCh: reading::step_chapter(-1); break;
+        case Tile::NextCh: reading::step_chapter(1); break;
         case Tile::Stop:
             if (stop_confirm_ms_ == 0 || now_ms() - stop_confirm_ms_ > kStopConfirmMs) {
                 stop_confirm_ms_ = now_ms();
@@ -1104,6 +1170,63 @@ private:
     {
         return st.readalong && !words_off_ && !st.video && st.state != media::State::Error;
     }
+    ui::ReadingView reading_view(const media::Status& st) const
+    {
+        ui::ReadingView r;
+        r.colors = prefs_.colors;
+        r.serif = prefs_.serif;
+        r.size = prefs_.size;
+        r.pos_ms = st.position_ms;
+        r.dur_ms = st.duration_ms;
+        return r;
+    }
+
+    // Lines: the page so far grows by each word spoken since the last one
+    // shown; a word that doesn't fit turns the page. A jump (seek, chapter)
+    // starts a fresh page. True if the page changed.
+    bool update_page(avatar::RichCanvas& cv, const media::Status& st)
+    {
+        const std::uint32_t pos = st.position_ms;
+        if (!page_.empty() && (pos + 1500 < page_last_ms_ || pos > page_last_ms_ + 20000)) {
+            page_.clear(); // jumped back, or far ahead
+        }
+        const auto spoken = media::spoken_words(page_.empty() ? 0 : page_last_ms_ + 1);
+        if (spoken.empty()) return false;
+        ui::ReadingView r = reading_view(st);
+        r.lines = true;
+        for (const auto& w : spoken) {
+            if (!page_.empty() && w.start_ms > page_last_ms_ + 8000) page_.clear(); // a gap: a jump
+            page_.push_back(w.text);
+            r.words = page_;
+            if (page_.size() > 1 && !ui::reading_fits(cv, r)) page_ = {w.text};
+            page_last_ms_ = w.start_ms;
+        }
+        // Coming in mid-history (the view just switched on): keep the page to
+        // what was just said.
+        return true;
+    }
+
+    void draw_reading_page(avatar::RichCanvas& cv, const media::Status& st, bool hidden)
+    {
+        ui::ReadingView r = reading_view(st);
+        if (st.state == media::State::Paused) r.info = "Paused";
+        else if (st.state == media::State::Buffering) r.info = "Buffering...";
+        else if (st.state != media::State::Playing) r.info = "Loading...";
+        r.info_level = ui::Level::Warn;
+        r.word = word_.empty() && st.state != media::State::Playing ? std::string{"..."} : word_;
+        if (hidden) {
+            r.lines = prefs_.lines;
+            r.words = page_;
+        } else { // between the header and the controls drawn over it
+            const int top = ui::skin().bar_h() + 2;
+            const int bottom = hits_.panel_y > top + 40 ? hits_.panel_y : 136;
+            r.area = {0, top, kW, bottom - top};
+            r.progress = false;
+            r.lines = false;
+        }
+        ui::draw_reading(cv, r);
+    }
+
     // The word alone, controls hidden: reading on, untouched for a few
     // seconds (paused or loading keeps the controls up).
     bool words_hidden(const media::Status& st, std::uint32_t now) const
@@ -1139,6 +1262,9 @@ private:
     std::string word_;          // the read-along word on screen
     bool words_off_ = false;    // tapped away from the word view (kept until reboot)
     bool hidden_was_ = false;   // the word alone, last time drawn
+    reading::Prefs prefs_;      // the reading look last drawn with
+    std::vector<std::string> page_; // Lines: the words on the page now
+    std::uint32_t page_last_ms_ = 0; // ... the last one's start
     static constexpr std::uint32_t kWordHoldMs = 1500;
     std::uint32_t last_head_ms_ = 0;
     const char* toast_ = "";

@@ -261,6 +261,36 @@ struct PlayerView {
     bool word_mode = false;
     std::string word;
 };
+// ---- the read-along reading page ----------------------------------------------
+// A book read aloud, drawn in the reader's own colours and type (the same in
+// every theme; "Theme" borrows the theme's inks). The player draws it on the
+// whole screen while its controls are hidden, and puts the controls over it
+// (as over a film) when they show.
+enum class ReadColors : std::uint8_t { Theme, Night, Candle, Paper, Red }; // stored: never renumber
+inline constexpr int kReadColors = 5;
+inline constexpr int kReadSizes = 4; // S M L XL
+struct ReadInk {
+    Rgb bg, text, hi, line; // page, words, the word being spoken (Lines), the progress line
+};
+ReadInk read_ink(ReadColors c);
+struct ReadingView {
+    ReadColors colors = ReadColors::Theme;
+    bool serif = false;
+    int size = 1;       // 0..kReadSizes-1
+    bool lines = false; // the page writing itself out, else one word at a time
+    std::string word;                // Word: the word now (also used in Lines when area is small)
+    std::vector<std::string> words;  // Lines: this page so far, the last one being spoken
+    std::string info;                // Paused / Loading, small at the foot
+    Level info_level = Level::Warn;
+    std::uint32_t pos_ms = 0, dur_ms = 0;
+    bool progress = true; // the thin line along the bottom
+    Rect area{0, 0, 320, 240};
+};
+// Paints the page background over the whole screen and the text in `area`.
+void draw_reading(Canvas& cv, const ReadingView& v);
+// Lines: whether v.words still fit in v.area (else the page turns).
+bool reading_fits(Canvas& cv, const ReadingView& v);
+
 struct PlayerHits {
     Rect back, more, close, cover;
     Rect word;            // word_mode: the word's area (tap: the normal player)
@@ -396,10 +426,6 @@ public:
     // The read-along word centred in r, as big as fits (a long one gets a
     // smaller font, then breaks at a hyphen). The players call it.
     virtual void player_word(Canvas& cv, Rect r, const std::string& word, Rgb ink) const;
-    // A read-along book with its controls hidden: the word alone on the whole
-    // screen, the state (Paused...) small under it, a thin progress line at
-    // the bottom. No targets: a tap anywhere brings the player back.
-    virtual void player_words(Canvas& cv, const PlayerView& v) const;
     virtual void clock(Canvas& cv, const ClockView& v, ClockHits& hits) const;
     virtual void camera(Canvas& cv, const CameraView& v, CameraHits& hits) const;
     virtual void gallery(Canvas& cv, const GalleryView& v, GalleryHits& hits) const;

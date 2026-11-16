@@ -23,6 +23,7 @@
 #include <freertos/task.h>
 
 #include "audio_owner.hpp"
+#include "reading.hpp"
 
 namespace stackchan::app::media {
 
@@ -104,6 +105,25 @@ Cue g_last_cue{};      // the newest cue that has ended (current_subtitle's hold
 // Read-along books send a cue per word, a few seconds ahead: room for ~10
 // words a second.
 constexpr std::size_t kMaxCues = 64;
+// The words already spoken (read-along Lines view), newest last.
+std::deque<Cue> g_past;
+constexpr std::size_t kMaxPast = 32;
+// A book's chapters: starts, and the titles as one string (one PSRAM block
+// rather than dozens of small internal-RAM ones) cut at g_ch_off.
+std::vector<std::uint32_t> g_ch_start;
+std::vector<std::uint16_t> g_ch_off; // size + 1 entries
+std::string g_ch_text;
+
+// Moves cues that have ended at `pos` from the queue into the past.
+void retire_cues_locked(std::uint32_t pos)
+{
+    while (!g_cues.empty() && g_cues.front().end < pos) {
+        g_last_cue = g_cues.front();
+        g_past.push_back(std::move(g_cues.front()));
+        g_cues.pop_front();
+        while (g_past.size() > kMaxPast) g_past.pop_front();
+    }
+}
 
 std::atomic<std::uint32_t> g_gen{0};
 std::atomic<std::uint32_t> g_resumes{0}; // bumped by a resume from an in-place pause
@@ -158,6 +178,7 @@ void flush_buffers_locked()
     g_frames.clear();
     g_cues.clear();
     g_last_cue = {};
+    g_past.clear();
     g_eof = false;
 }
 
@@ -192,6 +213,23 @@ public:
         g_duration = in.duration_ms;
         g_spoken = in.spoken;
         g_readalong = in.readalong;
+        g_ch_start.clear();
+        g_ch_off.clear();
+        g_ch_text.clear();
+        if (!in.chapters.empty()) {
+            std::size_t total = 0;
+            for (const auto& c : in.chapters) total += c.title.size();
+            g_ch_text.reserve(std::max<std::size_t>(total, 300)); // > the 256 B always-internal limit
+            g_ch_start.reserve(std::max<std::size_t>(in.chapters.size(), 80));
+            g_ch_off.reserve(std::max<std::size_t>(in.chapters.size() + 1, 140));
+            for (const auto& c : in.chapters) {
+                if (g_ch_text.size() + c.title.size() > 60000) break;
+                g_ch_start.push_back(c.start_ms);
+                g_ch_off.push_back(static_cast<std::uint16_t>(g_ch_text.size()));
+                g_ch_text += c.title;
+            }
+            g_ch_off.push_back(static_cast<std::uint16_t>(g_ch_text.size()));
+        }
         g_vw = in.video_w;
         g_vh = in.video_h;
         g_rate = std::clamp<std::uint32_t>(in.rate, 8000, kMaxRate);
@@ -504,6 +542,7 @@ void init(SharedState& state, const Hooks& hooks)
 {
     g_state = &state;
     g_hooks = hooks;
+    reading::load(); // the read-along page's saved look (an internal-RAM stack here)
     const auto& seg = app::speaker_buffers();
     for (std::size_t i = 0; i < g_seg.size(); ++i) {
         g_seg[i] = kConversationSegmentSamples >= kMaxChunkSamples && i < seg.size() ? seg[i] : nullptr;
@@ -817,10 +856,7 @@ std::string current_subtitle(std::uint32_t hold_ms)
 {
     const std::uint32_t pos = g_position.load();
     std::lock_guard lock{g_mutex};
-    while (!g_cues.empty() && g_cues.front().end < pos) {
-        g_last_cue = std::move(g_cues.front());
-        g_cues.pop_front();
-    }
+    retire_cues_locked(pos);
     for (const auto& c : g_cues) {
         if (c.start <= pos && pos < c.end) return c.text;
         if (c.start > pos) break;
@@ -829,6 +865,49 @@ std::string current_subtitle(std::uint32_t hold_ms)
         return g_last_cue.text;
     }
     return {};
+}
+
+std::vector<Word> spoken_words(std::uint32_t from_ms)
+{
+    const std::uint32_t pos = g_position.load();
+    std::lock_guard lock{g_mutex};
+    retire_cues_locked(pos);
+    std::vector<Word> out;
+    for (const auto& c : g_past) {
+        if (c.start >= from_ms && c.start <= pos) out.push_back({c.start, c.text});
+    }
+    for (const auto& c : g_cues) {
+        if (c.start > pos) break;
+        if (c.start >= from_ms) out.push_back({c.start, c.text});
+    }
+    return out;
+}
+
+std::size_t chapter_count()
+{
+    std::lock_guard lock{g_mutex};
+    return g_ch_start.size();
+}
+
+std::uint32_t chapter_start(std::size_t i)
+{
+    std::lock_guard lock{g_mutex};
+    return i < g_ch_start.size() ? g_ch_start[i] : 0;
+}
+
+std::string chapter_title(std::size_t i)
+{
+    std::lock_guard lock{g_mutex};
+    if (i >= g_ch_start.size()) return {};
+    return g_ch_text.substr(g_ch_off[i], g_ch_off[i + 1] - g_ch_off[i]);
+}
+
+int chapter_at(std::uint32_t ms)
+{
+    std::lock_guard lock{g_mutex};
+    int at = -1;
+    for (std::size_t i = 0; i < g_ch_start.size() && g_ch_start[i] <= ms; ++i) at = static_cast<int>(i);
+    return at;
 }
 
 } // namespace stackchan::app::media

@@ -22,6 +22,12 @@
 // back-pressure while the ring is full.
 namespace stackchan::app::media {
 
+// A read-along book's chapter: where it starts and what the player lists.
+struct Chapter {
+    std::uint32_t start_ms = 0;
+    std::string title;
+};
+
 // What a source knows about the item, sent once before its first sample.
 struct Info {
     std::string title;  // empty = keep the queue item's title
@@ -32,6 +38,7 @@ struct Info {
     int video_w = 0, video_h = 0;  // frames' size, 0 = no video
     bool spoken = false;           // audiobook / podcast: -15 / +30 skips
     bool readalong = false;        // subtitle cues are single words, shown big
+    std::vector<Chapter> chapters; // a book's chapters, in order (none = no chapter list)
 };
 
 // The highest PCM rate a source may send: sources resample above it (the

@@ -47,6 +47,8 @@ extern const lgfx::IFont* const kAquaClock; // digits, ":", AM / PM
 extern const lgfx::IFont* const kLunaClock;
 extern const lgfx::IFont* const kWord44; // the read-along word (ASCII), DejaVu Sans Condensed Bold
 extern const lgfx::IFont* const kTerm48;
+// The reading page's fonts: step 0..4 = 22 / 30 / 44 / 60 / 80 px (Serif to 60).
+const lgfx::IFont* read_font(bool serif, int step);
 
 // What the last header() drew, as finger targets (Skin::close_hit() etc.
 // return these): a button that isn't drawn can't be hit.
@@ -87,6 +89,8 @@ std::vector<std::string> wrap_lines(Canvas& cv, const std::string& text, int w, 
 void heart(Canvas& cv, int cx, int cy, int r, std::uint16_t col);
 // The read-along word centred in r in the first of `sizes` it fits (Skin::player_word).
 void draw_word(Canvas& cv, Rect r, const std::string& word, Rgb ink, std::initializer_list<const lgfx::IFont*> sizes);
+void draw_word(Canvas& cv, Rect r, const std::string& word, Rgb ink, const lgfx::IFont* const* sizes, std::size_t n_sizes);
+int line_height(const lgfx::IFont* f);
 void shape(Canvas& cv, Glyph g, int cx, int cy, int size, Rgb c, Rgb hole);
 const char* day_name(int wday);
 const char* month_name(int mon);
