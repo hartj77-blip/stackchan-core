@@ -21,8 +21,6 @@ M5GFX submodule). Title bars show the firmware's name.
 | The face is home: breathing, blinking, a speech balloon, status and clock. | Quick panel (the gear): AI, Speak, Bluetooth, head mode, brightness. |
 | ![Settings](docs/images/settings.png) | ![Player](docs/images/player.png) |
 | Settings: pages of rows, saved at once. | The media player (`stackchan_media`). |
-| ![Camera](docs/images/camera.png) | ![Stickers](docs/images/stickers.png) |
-| Camera (`stackchan_photo`). | Photo booth stickers. |
 
 ![Settings in all four themes](docs/images/themes-settings.png)
 
