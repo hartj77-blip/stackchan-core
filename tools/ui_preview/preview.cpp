@@ -80,7 +80,7 @@ int main(int argc, char** argv)
     const char* themes[] = {"default", "aqua", "luna", "terminal"};
     for (int th = 0; th < 4; ++th) {
         ui::set_theme(ui::ThemeId(th));
-        ui::set_product("Roombot", "roombot");
+        ui::set_product("Stackchan", "gemini");
         const ui::Skin& s = ui::skin();
         auto shot = [&](const char* name, const std::function<void()>& draw) {
             draw();
